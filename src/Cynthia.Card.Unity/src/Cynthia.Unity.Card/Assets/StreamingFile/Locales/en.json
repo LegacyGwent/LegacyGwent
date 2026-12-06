@@ -753,7 +753,7 @@
         "GaunterODimm_3_HigherThanSix": "Higher than 6.",
         "Aguara_1_BoostLowest": "Boost the Lowest ally by 5.",
         "Aguara_2_DamageHighest": "Deal 5 Damage to the Highest enemy.",
-        "Aguara_3_BoostHand": "Boost a random loyal unit in your hand by 5.",
+        "Aguara_3_BoostHand": "Boost a unit in your hand by 5.",
         "Aguara_4_CharmElf": "Charm a random enemy Elf with 5 Power or less.",
         "DetlaffCrimsonCurse_1_Boon": "Banish 3 Beast or Vampire from your graveyard, then apply  Full Moon on all friendly rows.",
         "DetlaffCrimsonCurse_2_Hazard": "Banish 3 Beast or Vampire from your graveyard, then apply Blood Moon on all enemy rows.",
@@ -772,7 +772,7 @@
         "TheGreatOak_1_Weaken": "Weaken an enemy unit by half of its base Strength.",
         "TheGreatOak_2_Resurrect": "Resurrect a Bronze Dryad and then return it to the deck.",
         "Hammond_1_SpawnMachine": "Spawn a Skellige Bronze Machine.",
-        "Hammond_2_BoostMachines": "Boost all allied Machines on the board by 2.",
+        "Hammond_2_BoostMachines": "Strengthen all allied Machines on the board by 2.",
         "BoneTalisman_1_ResurectBeast": "Resurrect a Bronze Beast or Cultist.",
         "BoneTalisman_2_Strenghten": "Heal an ally and Strengthen it by 3.",
         "Winch_1_Resurect": "Resurrect a Bronze Machine and add the Doomed category to it.",
@@ -928,7 +928,7 @@
         },
         "12011": {
             "Name": "Dandelion: Vainglory",
-            "Info": "Deploy: For every Geralt, Yennefer, Triss and Zoltan Gold card in your starting deck, Boost self by 3.",
+            "Info": "Deploy: Play Geralt of Rivia or Triss Merigold from your hand, then draw 1 card.",
             "Flavor": "Dandelion told me all about your adventures. How he'd ready you for battle with his songs, how he tamed the kayran by playin' his lute..."
         },
         "12012": {
@@ -938,17 +938,17 @@
         },
         "12013": {
             "Name": "Lambert: Swordmaster",
-            "Info": "Deploy: Deal 5 Damage to all copies of an enemy.",
+            "Info": "Deploy: Deal 4 Damage to all copies of an enemy unit.",
             "Flavor": "Go teach your grandma to suck eggs."
         },
         "12014": {
             "Name": "Triss: Butterflies",
-            "Info": "On turn end, Boost the Lowest allies by 1.",
+            "Info": "On turn end, Boost the other Lowest allies by 1.",
             "Flavor": "Cap'n… our arrows, they've… they've got wings!"
         },
         "12015": {
             "Name": "Zoltan: Scoundrel",
-            "Info": "Deploy: Spawn a Duda: Agitator, or Duda: Campanion.",
+            "Info": "Deploy, Choose One: Spawn Duda: Companion, which Boosts 2 adjacent units by 2; or Spawn Duda: Agitator, which Damages 2 adjacent units by 2.",
             "Flavor": "Apologies. My exotic pet's a clever birdie, but a wee bit lewd. Paid ten thalers for the beaute."
         },
         "12016": {
@@ -963,12 +963,12 @@
         },
         "12018": {
             "Name": "Ihuarraquax",
-            "Info": "Deploy: Deal 5 Damage to self.\nThe first time this unit's current Power is equal to its base Strength, on turn end, deal 7 Damage to 3 random enemies.",
+            "Info": "Deploy: Deal 5 Damage to self.\nThe first time this unit's Power equals its base Power at the end of your turn, deal 7 Damage to 3 enemy units.",
             "Flavor": "Inconceivable. Impossible, Ciri thought, returning to her senses. Unicorns don't exist, not any more, not in this world. Unicorns are extinct."
         },
         "12019": {
             "Name": "Ciri",
-            "Info": "Whenever you lose a round, return this unit to your hand.",
+            "Info": "Whenever you lose a round, return this unit to your hand.\n2 Armor.",
             "Flavor": "I go wherever I please, whenever I please."
         },
         "12020": {
@@ -993,7 +993,7 @@
         },
         "12024": {
             "Name": "Yennefer",
-            "Info": "Deploy: Spawn Unicorn or Chironex.",
+            "Info": "Deploy, Choose One: Spawn Unicorn, which Boosts all other units by 2; or Spawn Chironex, which Damages all other units by 2.",
             "Flavor": "Magic is Chaos, Art and Science. It is a curse, a blessing and a progression."
         },
         "12025": {
@@ -1008,7 +1008,7 @@
         },
         "12027": {
             "Name": "Aguara",
-            "Info": "Deploy, Choose Two: Boost the Lowest ally by 5; Boost a random loyal unit in your hand by 5; Deal 5 Damage to the Highest enemy; Charm a random enemy Elf with 5 Power or less.",
+            "Info": "Deploy, Choose Two: Boost the Lowest ally by 5; Boost a unit in your hand by 5; deal 5 Damage to the Highest enemy; or Charm an enemy Elf with 5 Power or less.",
             "Flavor": "Smarten up right now, or it's off to an aguara with you!"
         },
         "12028": {
@@ -1018,7 +1018,7 @@
         },
         "12029": {
             "Name": "Avallac'h: Sage",
-            "Info": "Look at the top 3 non-Spying unit cards of different qualities in your opponent's deck. Spawn a base copy of one.",
+            "Info": "Deploy: Look at the top 3 non-Spying units of different rarities in your opponent's deck. Spawn a base copy of one.",
             "Flavor": "Amongst the free elves were a handful of Aen Saevherne, or Sages. They were an enigma, bordering on a legend."
         },
         "12030": {
@@ -1063,7 +1063,7 @@
         },
         "12038": {
             "Name": "Hanmarvyn's Blue Dream",
-            "Info": "Spawn a copy of a non-Leader Gold unit from your opponent's graveyard and Boost it by 2.",
+            "Info": "Spawn a base copy of a non-Leader Gold unit from your opponent's graveyard and Boost it by 2.",
             "Flavor": "This spell lets you see the last moments of a dead man's life… if you can survive its casting."
         },
         "12039": {
@@ -1103,7 +1103,7 @@
         },
         "13004": {
             "Name": "Iris' Companions",
-            "Info": "Deploy: Draw a card of your choice from your deck, then Discard a random card. If you have Iris: Shade on your side of the board, choose the card to Discard instead.",
+            "Info": "Deploy: Move a card from your deck to your hand, then Discard a random card.",
             "Flavor": "We'd rather keep our names to ourselves. Think of us as… friends of the house."
         },
         "13005": {
@@ -1118,7 +1118,7 @@
         },
         "13007": {
             "Name": "Stregobor",
-            "Info": "Single-Use.\nDeploy, Truce: Each player draws a unit and sets its Power to 1.",
+            "Info": "Deploy, Truce: Each player draws a unit and sets its Power to 1.",
             "Flavor": "The witcher had met thieves that looked like town councilors, town councilors that looked like beggars and kings that looked like thieves. Stregobor, though, always looked exactly like the commonly accepted imagining of what a mage should look like."
         },
         "13008": {
@@ -1193,7 +1193,7 @@
         },
         "13022": {
             "Name": "Prize-Winning Cow",
-            "Info": "Deathwish: Spawn a Chort on a random row.",
+            "Info": "Deathwish: Spawn a Chort on this row.",
             "Flavor": "Mooooo."
         },
         "13023": {
@@ -1213,12 +1213,12 @@
         },
         "13026": {
             "Name": "Bekker's Dark Mirror",
-            "Info": "Transfer up to 11 Power between the Highest and Lowest unit.",
+            "Info": "Deal up to 10 Armor-piercing Damage to the Highest unit on the board and Boost the Lowest unit on the board by the same amount.",
             "Flavor": "Gaze long into the abyss, and the abyss will gaze back into you."
         },
         "13027": {
             "Name": "Commander's Horn",
-            "Info": "Boost 7 adjacent units by 3.",
+            "Info": "Boost 5 adjacent units by 3.",
             "Flavor": "Plus one to morale, minus one to hearing."
         },
         "13028": {
@@ -1268,12 +1268,12 @@
         },
         "13037": {
             "Name": "The Last Wish",
-            "Info": "Look at the top 2 cards from your deck. Play 1 and shuffle the other back.\nIf you have Magic Lamp in the graveyard, look at the top 3 cards instead.",
+            "Info": "Look at 2 random cards in your deck and play one.",
             "Flavor": "A djinn, good sirs, fulfills but three wishes. Thus freed, it flees to dimensions unknown."
         },
         "13038": {
             "Name": "White Frost",
-            "Info": "Apply Biting Frost to a row and the one above it.",
+            "Info": "Apply a Hazard to 2 adjacent enemy rows. On turn start, deal 2 Damage to the Lowest unit on each affected row.",
             "Flavor": "Behold Tedd Deireadh, the Final Age. The world destroyed by the White Frost."
         },
         "13039": {
@@ -1298,7 +1298,7 @@
         },
         "13043": {
             "Name": "Dragon's Dream",
-            "Info": "Apply a Hazard to an enemy row that will explode and deal 4 Damage to all units when next special card is played.",
+            "Info": "Apply a Hazard to an enemy row. When either player plays a Special card other than Dragon's Dream, deal 4 Damage to all units on that row.",
             "Flavor": "In Zerrikania, dragon worship dominates every aspect of daily life. Thus it comes as no surprise they name weapons in their honor."
         },
         "13044": {
@@ -1338,7 +1338,7 @@
         },
         "14007": {
             "Name": "Dimeritium Shackles",
-            "Info": "Toggle a unit's Lock status.\nIf an enemy, deal 5 Damage to it.",
+            "Info": "Toggle a unit's Lock status.\nIf it is an enemy, deal 4 Damage to it.",
             "Flavor": "The mage's arms were twisted and bound behind his back. The Redanians gave the fetters a good shake. Terranova cried out, lurched, bent backwards, bowed forward, then retched and groaned. It was clear of what his manacles were made."
         },
         "14008": {
@@ -1348,7 +1348,7 @@
         },
         "14009": {
             "Name": "First Light",
-            "Info": "Spawn Clear Skies or Rally.",
+            "Info": "Choose One: Boost all wounded allied units under Hazards by 2 and clear all Hazards on your side of the board; or play a random Bronze unit from your deck.",
             "Flavor": ""
         },
         "14010": {
@@ -1413,7 +1413,7 @@
         },
         "14022": {
             "Name": "Doppler",
-            "Info": "Spawn a random Bronze unit from your faction.",
+            "Info": "Generate a Bronze unit from your faction outside your starting deck with Power equal to the number of cards in your hand. If none qualifies, Spawn a Peasant.",
             "Flavor": "Humans despise dopplers so much, they feel mere execution does not suffice - so they tie any they catch to a stake, cover them in thick clay and bake them in a fire."
         },
         "14023": {
@@ -1443,7 +1443,7 @@
         },
         "15001": {
             "Name": "Shupe: Knight",
-            "Info": "Send Shupe to the Imperial Court Military Academy. Strengthen self to 25; Gain Resilience; Duel a unit; Reset a unit; Destroy all enemies with 3 Power or less.",
+            "Info": "Send Shupe to the Imperial Court Military Academy. Strengthen self to 25; Gain Resilience; Duel an enemy unit; Reset a unit; Destroy all enemies with 3 Power or less.",
             "Flavor": "Shupe is known to have quite the imagination. What other troll would look at red cardinals and see wyverns?"
         },
         "15002": {
@@ -1468,12 +1468,12 @@
         },
         "15006": {
             "Name": "Duda: Agitator",
-            "Info": "Deploy: Deal 2 Damage to 3 units on each side of this card.",
+            "Info": "Deploy: Deal 2 Damage to up to 2 units on each side of this unit.",
             "Flavor": "Zoltan's parrot had the extraordinary ability to irritate anyone who spent time with it. Including Zoltan."
         },
         "15007": {
             "Name": "Duda: Companion",
-            "Info": "Deploy: Boost 3 units on each side of this card by 2.",
+            "Info": "Deploy: Boost up to 2 units on each side of this unit by 2.",
             "Flavor": "Knows one hundred words – eighty of them curses, the rest, connectors."
         },
         "15008": {
@@ -1543,7 +1543,7 @@
         },
         "22002": {
             "Name": "Draug",
-            "Info": "Deploy: Resurrect random units to this unit's row as 1-Power Draugirs until you fill the row.",
+            "Info": "Deploy: Choose up to 8 units in your graveyard and Resurrect them on this row as 1-Power Draugirs.",
             "Flavor": "Some men cannot admit defeat. Some keep fighting from beyond the grave."
         },
         "22003": {
@@ -1568,7 +1568,7 @@
         },
         "22007": {
             "Name": "Kayran",
-            "Info": "Deploy: Consume a unit with 8 Power or less and Boost self by its Power.",
+            "Info": "Deploy: Consume a unit with 7 Power or less and Boost self by its Power.",
             "Flavor": "How to kill a kayran? Simple! Take your best sword… then sell it, and hire a witcher."
         },
         "22008": {
@@ -1578,7 +1578,7 @@
         },
         "22009": {
             "Name": "Imlerith: Sabbath",
-            "Info": "Every turn, on turn end, Duel the Highest enemy.\nIf this unit survives, Heal it by 2 and give it 2 Armor.\nRepeat up to 2 times.\n2 Armor.",
+            "Info": "2 Armor.\nOn turn end, Duel the Highest enemy. If this unit survives, Heal it by 2 and give it 2 Armor. This ability can trigger 3 times.",
             "Flavor": "The sisters said you would come. They saw you arrive in the water's surface."
         },
         "22010": {
@@ -1628,7 +1628,7 @@
         },
         "23005": {
             "Name": "Colossal Ifrit",
-            "Info": "Deploy: Spawn 4 Lesser Ifrits to the right of this unit.",
+            "Info": "Deploy: Spawn 3 Lesser Ifrits to the right of this unit.",
             "Flavor": "Can't stand the heat? Then you don't stand a chance."
         },
         "23006": {
@@ -1763,7 +1763,7 @@
         },
         "24010": {
             "Name": "Arachas Behemoth",
-            "Info": "Whenever you Consume a unit, Spawn an Arachas Hatchling.\nRepeat up to 3 times.",
+            "Info": "Whenever an allied unit Consumes a unit, Spawn an Arachas Hatchling on a random allied row. This ability can trigger 4 times.",
             "Flavor": "Like a cross between a crab, a spider… and a mountain."
         },
         "24011": {
@@ -1783,7 +1783,7 @@
         },
         "24014": {
             "Name": "Drowner",
-            "Info": "Deploy: Move an enemy to the opposite row and deal 2 Damage to it.\nIf that row is under a Hazard, deal 5 Damage instead.",
+            "Info": "Deploy: Move an enemy unit to the opposite row and deal 2 Damage to it. If that row is under a Hazard, deal 4 Damage instead.",
             "Flavor": "Though the witchman lusts for gold, for the smiting of a drowner thou shalt give him but a silver penny, or three halfpence, at most."
         },
         "24015": {
@@ -1978,7 +1978,7 @@
         },
         "32002": {
             "Name": "Xarthisius",
-            "Info": "Deploy: Look at your opponent's deck and move a card to the bottom.",
+            "Info": "Deploy: Look at your opponent's deck, move a card to the bottom, and toggle its Lock status.",
             "Flavor": "Astrology, hydromancy, haruspicy, ceromancy. Ovomancy, spodomancy, metroscopy, brontoscopy…"
         },
         "32003": {
@@ -2003,7 +2003,7 @@
         },
         "32007": {
             "Name": "Shilard",
-            "Info": "Deploy, Truce: Draw a card from both decks.\nKeep one and give the other to your opponent.",
+            "Info": "Deploy, Truce: If both decks have cards, draw a card from each. Keep one and give the other to your opponent.",
             "Flavor": "A diplomat is a man who uses many more words than necessary to express much less than he knows."
         },
         "32008": {
@@ -2043,7 +2043,7 @@
         },
         "32015": {
             "Name": "Assassination",
-            "Info": "Deal 8 Damage to an enemy unit, then deal 8 Damage to an enemy unit.",
+            "Info": "Deal 8 Armor-piercing Damage to an enemy unit, then deal 8 Armor-piercing Damage to an enemy unit.",
             "Flavor": "In Nilfgaard, trustful people are considered an endangered species."
         },
         "33001": {
@@ -2068,12 +2068,12 @@
         },
         "33005": {
             "Name": "Assire var Anahid",
-            "Info": "Deploy: Return 2 Bronze or Silver cards from either graveyard to their respective decks.",
+            "Info": "Deploy: Return up to 2 Bronze or Silver cards from either graveyard to their respective decks.",
             "Flavor": "Nilfgaardian mages do have a choice: servile submission, or the gallows."
         },
         "33006": {
             "Name": "Albrich",
-            "Info": "Single-Use.\nDeploy, Truce: Each player draws a card.\nThe opponent's card is Revealed.",
+            "Info": "Deploy, Truce: Each player draws a card. The opponent's card is Revealed.",
             "Flavor": "A ball of fire? Why, naturally. Whatsoever Your Imperial Majesty desires."
         },
         "33007": {
@@ -2148,7 +2148,7 @@
         },
         "33021": {
             "Name": "Cadaverine",
-            "Info": "Choose One: Deal 3 Damage to an enemy and all enemies that share its categories; or destroy a Bronze or Silver Neutral enemy.",
+            "Info": "Choose One: Deal 2 Damage to an enemy unit and all other units that share a category with it; or destroy a Bronze or Silver Neutral unit.",
             "Flavor": "I don't trust my life to chance. I trust it to a thick coating of Cadaverine on my blade."
         },
         "33022": {
@@ -2183,7 +2183,7 @@
         },
         "34005": {
             "Name": "Impera Enforcers",
-            "Info": "Deploy: Deal 2 Damage to an enemy.\nFor each Spying enemy that appears during your turn, deal 2 Damage to an enemy.",
+            "Info": "Deploy: Deal 2 Damage to an enemy unit.\nAt the end of your turn, deal 2 Damage to an enemy unit for each Spying enemy that appeared during that turn.",
             "Flavor": "Members of the emperor's fanatic body guard fight to the bitter end."
         },
         "34006": {
@@ -2233,7 +2233,7 @@
         },
         "34015": {
             "Name": "Deithwen Arbalest",
-            "Info": "Deploy: Deal 4 Damage to an enemy.\nIf it is Spying, deal 8 Damage instead.",
+            "Info": "Deploy: Deal 3 Damage to an enemy unit. If it is Spying, deal 6 Damage instead.",
             "Flavor": "I aim for the knees. Always."
         },
         "34016": {
@@ -2248,7 +2248,7 @@
         },
         "34018": {
             "Name": "Combat Engineer",
-            "Info": "Deploy: Toggle the Resilience status of an ally.\nCrew.",
+            "Info": "Deploy: Give an allied unit Resilience.\nCrew.",
             "Flavor": "Want irrefutable proof of civilization's advance? Look at war. Man gets better at killing with each one."
         },
         "34019": {
@@ -2293,7 +2293,7 @@
         },
         "34027": {
             "Name": "Slave Infantry",
-            "Info": "Deploy: Spawn a Doomed default copies of this unit on your other rows.",
+            "Info": "Deploy: Spawn a Doomed base copy of this unit on each of your other rows.",
             "Flavor": "A free man's got a choice. A slave's choices are made for him."
         },
         "34028": {
@@ -2333,12 +2333,12 @@
         },
         "35002": {
             "Name": "Cow Carcass",
-            "Info": "Spying.\nAfter 2 turns, on turn end, destroy all the other Lowest units on the row and destroy self.",
+            "Info": "Spying.\nAfter 2 turns, at the end of your turn, destroy all other Lowest units on this row and Banish self.",
             "Flavor": "That a bird? That a griffin? Naye! That's a…"
         },
         "41001": {
             "Name": "King Radovid V",
-            "Info": "Deploy: Toggle 2 units' Lock statuses.\nIf enemies, deal 5 Damage to them.\nCrew.",
+            "Info": "Deploy: Toggle the Lock status of 2 units. If either is an enemy, deal 4 Damage to it.\nCrew.",
             "Flavor": "“They say it’s the game of kings. That chess teaches one to think strategically. What a load of rubbish! Both sides have identical pieces, the rules stay invariably the same. How does that mirror real life?”"
         },
         "41002": {
@@ -2408,7 +2408,7 @@
         },
         "42011": {
             "Name": "Priscilla",
-            "Info": "Deploy: Boost 7 random allies by 3.",
+            "Info": "Deploy: Boost 5 random allied units by 3.",
             "Flavor": "Picture Dandelion in a dress and you've got the general idea."
         },
         "42012": {
@@ -2453,7 +2453,7 @@
         },
         "43007": {
             "Name": "Foltest's Pride",
-            "Info": "Deploy: Damage an enemy by 3 and move it to the row above.\nCrewed: Repeat its ability.",
+            "Info": "Deploy: Deal 2 Damage to an enemy unit and move it up one row.\nCrewed: Repeat this ability.",
             "Flavor": "As King Foltest likes to say, it's not size that counts, but whether it gets the job done."
         },
         "43008": {
@@ -2563,7 +2563,7 @@
         },
         "44008": {
             "Name": "Reinforced Trebuchet",
-            "Info": "On turn end, deal 1 Damage to a random enemy.",
+            "Info": "On turn end, deal 1 Damage to a random enemy unit.\nCrewed: Increase the Damage by 1.",
             "Flavor": "Feel that? The earth trembles each time Big Bertha looses a stone."
         },
         "44009": {
@@ -2663,7 +2663,7 @@
         },
         "44028": {
             "Name": "Blue Stripe Scout",
-            "Info": "Deploy: Boost all Temerian allies and your non-Spying Temerian units in hand and deck with the same Power as this unit by 1.\nCrew.",
+            "Info": "Deploy: Boost all other Temerian allies on your side of the board by 1. Also Boost non-Spying Temerian units in your hand and deck with the same Power as this unit by 1.\nCrew.",
             "Flavor": "Blue Stripes and Scoia'tael are similar in one regard – hatred fuels both."
         },
         "44029": {
@@ -2763,7 +2763,7 @@
         },
         "52007": {
             "Name": "Iorveth",
-            "Info": "Deploy: Deal 8 Damage to an enemy.\nIf the unit was destroyed, Boost all loyal Elves in your hand by 1.",
+            "Info": "Deploy: Deal 8 Damage to an enemy unit. If it is destroyed, Boost all Elf units in your hand by 1.",
             "Flavor": "King or beggar, what's the difference? One dh'oine less."
         },
         "52008": {
@@ -2773,7 +2773,7 @@
         },
         "52009": {
             "Name": "Morenn: Forest Child",
-            "Info": "Ambush: When your opponent plays a Bronze or Silver special card, flip over and cancel its effect.",
+            "Info": "Ambush: When your opponent plays their next Special card, flip over and cancel its ability.",
             "Flavor": "I hold Brokilon dearer than my own life. She is a mother who cares for her children. I will defend her to my final breath."
         },
         "52010": {
@@ -2823,7 +2823,7 @@
         },
         "53006": {
             "Name": "Morenn",
-            "Info": "Ambush: When a unit is played from either hand on your opponent's side, flip over and deal 7 Damage to that unit.",
+            "Info": "Ambush: When the next unit is played from either hand onto your opponent's side of the board, flip over and deal 7 Damage to it. If this destroys it, Banish it.",
             "Flavor": "Lady Eithné's daughter had inherited her sublime beauty and her wild hatred for all that is human."
         },
         "53007": {
@@ -2838,7 +2838,7 @@
         },
         "53009": {
             "Name": "Aelirenn",
-            "Info": "On turn end, if there are 5 Elven allies on the board, Summon this unit on a random row.",
+            "Info": "On turn end, if there are at least 5 allied Elves on the board, Summon this unit.",
             "Flavor": "Better to die standing than to live on bent knee."
         },
         "53010": {
@@ -2863,7 +2863,7 @@
         },
         "53014": {
             "Name": "Milaen",
-            "Info": "Deploy: Deal 6 Damage to the units at the ends of an enemy row.",
+            "Info": "Deploy: Choose a row and deal 6 Damage to the unit at each end. Increase the Damage by 1 for each face-down Ambush unit on your side of the board.",
             "Flavor": "The old baron treated poachers mercilessly. Luckily for Milaen, the old baron was dead and his men, desperate outlaws."
         },
         "53015": {
@@ -2953,7 +2953,7 @@
         },
         "54011": {
             "Name": "Hawker Support",
-            "Info": "Deploy: Boost a unit in your hand by 4.",
+            "Info": "Deploy: Boost a unit in your hand by 3.",
             "Flavor": "Elf, dwarf, makes no difference – long as they've got coin."
         },
         "54012": {
@@ -2988,7 +2988,7 @@
         },
         "54018": {
             "Name": "Hawker Healer",
-            "Info": "Deploy: Boost 2 allies by 3, then Heal them.",
+            "Info": "Deploy: Boost 2 allied units by 3. If a target is wounded, Boost it by 5 instead.",
             "Flavor": "Sure, I'll patch you up. Gonna cost you though."
         },
         "54019": {
@@ -3078,7 +3078,7 @@
         },
         "61003": {
             "Name": "Eist Tuirseach",
-            "Info": "Deploy: Spawn a Bronze Clan Tuirseach Unit.",
+            "Info": "Deploy: Spawn a Bronze Clan Tuirseach Soldier.",
             "Flavor": "Eist came to Cintra to help Crach an Craite win the hand of Princess Pavetta, yet wound up winning her mother's heart for himself."
         },
         "61004": {
@@ -3088,7 +3088,7 @@
         },
         "62001": {
             "Name": "Olaf",
-            "Info": "Deploy: Deal 12 Damage to self.\nReduce the Damage inflicted by 2 for each Beast you played this match.",
+            "Info": "Deploy: Deal 10 Damage to self. Reduce the Damage by 2 for each Beast you played this game.",
             "Flavor": "10-time winner of the venerable title of Champion of the An Skellig Arena."
         },
         "62002": {
@@ -3098,7 +3098,7 @@
         },
         "62003": {
             "Name": "Vabjorn",
-            "Info": "Deploy: select an enemy, if it is Damaged, destroy it, otherwise Damage it by 2 until it is Damaged and Damage self by half Strength.",
+            "Info": "Deploy: Deal 2 Damage to a unit. If it is then wounded, destroy it.",
             "Flavor": "Blood for Svalblod! Skulls for his throne!"
         },
         "62004": {
@@ -3123,12 +3123,12 @@
         },
         "62008": {
             "Name": "Madman Lugos",
-            "Info": "Deploy: Discard a Bronze or Silver loyal unit from your deck and Damage an enemy by the Discarded unit's base Strength.",
+            "Info": "Deploy: Discard a Bronze unit from your deck and deal Damage to an enemy unit equal to the discarded unit's base Power.",
             "Flavor": "WAAAAAAAAAAGH!!!!"
         },
         "62009": {
             "Name": "Ulfhedinn",
-            "Info": "Deploy: Deal 1 Damage to all enemies.\nIf the enemies were Damaged, deal 3 Damage instead.",
+            "Info": "Deploy: Deal 1 Damage to all enemy units. Deal 2 Damage instead to enemies that are already wounded.",
             "Flavor": "Werewolf? Oh, no, no… this is something far, far worse."
         },
         "62010": {
@@ -3153,7 +3153,7 @@
         },
         "63001": {
             "Name": "Jutta an Dimun",
-            "Info": "Deploy: Deal 1 Damage to self.",
+            "Info": "Deploy: Deal 1 Damage to a unit and to self.",
             "Flavor": "Some call her the Iron Maiden."
         },
         "63002": {
@@ -3188,7 +3188,7 @@
         },
         "63008": {
             "Name": "Giant Boar",
-            "Info": "Deploy: Destroy a random ally, then Boost self by 10.",
+            "Info": "Deploy: Destroy a random allied unit. If this is the only card in your hand, destroy a random allied unit on the same row instead. Then Boost self by 10.",
             "Flavor": "Most men, seeing a massive boar in the woods, mess their trousers and scurry up the nearest tree. A Skelliger, though - he just drools."
         },
         "63009": {
@@ -3203,7 +3203,7 @@
         },
         "63011": {
             "Name": "Holger Blackhand",
-            "Info": "Deploy: Deal 7 Damage.\nIf the unit was destroyed, Strengthen the Highest unit in your graveyard by 3.",
+            "Info": "Deploy: Deal 6 Damage. If this destroys the target, Strengthen the Highest unit in your graveyard by 3.",
             "Flavor": "Now let's drink to the Emperor of Nilfgaard – may he die of somethin' hideous!"
         },
         "63012": {
@@ -3273,7 +3273,7 @@
         },
         "64005": {
             "Name": "Berserker Marauder",
-            "Info": "Deploy: Boost self by 1 for each Damaged ally and by 1 for each Cursed ally.",
+            "Info": "Deploy: Boost self by 1 for each allied unit on the board that is wounded or Cursed.",
             "Flavor": "Mercenaries fight for coin. Knights duel for honor. He kills for blood."
         },
         "64006": {
@@ -3308,7 +3308,7 @@
         },
         "64012": {
             "Name": "Tuirseach Skirmisher",
-            "Info": "Whenever this unit is Resurrected, Strengthen it by 4.",
+            "Info": "Whenever this unit is Resurrected, Strengthen it by 3.",
             "Flavor": "Friends we show heart, foes we show our axe. Remember that."
         },
         "64013": {
@@ -3348,7 +3348,7 @@
         },
         "64020": {
             "Name": "An Craite Marauder",
-            "Info": "Deploy: Deal 4 Damage.\nIf Resurrected, deal 6 Damage instead.",
+            "Info": "Deploy: Deal 4 Damage. If Resurrected, deal Damage equal to this unit's base Power instead.",
             "Flavor": "You daft? You mean to sail to Skellige? Those barbarians'll tear you to shreds!"
         },
         "64021": {
@@ -3378,7 +3378,7 @@
         },
         "64026": {
             "Name": "Drummond Shieldmaiden",
-            "Info": "Deploy: Deal 2 Damage.\nIf the unit was already Damaged, play a copy of this unit from your deck.",
+            "Info": "Deploy: Summon all copies of this unit.",
             "Flavor": "They'll shatter on our shields like waves on a craggy shore."
         },
         "64027": {
@@ -3433,12 +3433,12 @@
         },
         "65003": {
             "Name": "Lord of Undvik",
-            "Info": "Spying.\nDeathwish: Boost enemy Hjalmars by 14 and make them Immune.",
+            "Info": "Spying.\nDeathwish: Boost enemy Hjalmars by 10.",
             "Flavor": ""
         },
         "65004": {
             "Name": "Spectral Whale",
-            "Info": "Spying.\nOn turn end, move to a random row and deal 1 Damage to all units on it.\nDeathwish: Deal 1 Damage to all units on this row.",
+            "Info": "Spying.\nOn turn end, move to a random row and deal 1 Damage to all other units on that row.\nDeathwish: Repeat this ability.",
             "Flavor": "Ehh, too big for a humpback. That's a finback. A finback? With a snout that short? Those herbs've gone to your head!"
         },
         "65005": {
@@ -3468,7 +3468,7 @@
         },
         "70003": {
             "Name": "Hammond",
-            "Info": "Deploy, Choose One: Spawn a Skellige Bronze Machine; or Boost all allied Machines on the board by 2.\nUnits in this row are Immune to Damage from Hazards.",
+            "Info": "Units on this row are immune to Damage from Hazards.\nDeploy, Choose One: Spawn a Bronze Skellige Machine; or Strengthen all allied Machines by 2.",
             "Flavor": "Once mistaken for a whale calf and nearly harpooned. He's avoided swimming ever since."
         },
         "70004": {
@@ -3498,7 +3498,7 @@
         },
         "70009": {
             "Name": "Fleder",
-            "Info": "Deploy: Summon a copy of this unit on its right.\nWhenever a Bronze or Silver enemy becomes Damaged, Boost self by 1.",
+            "Info": "Deploy: Summon a copy of this unit from your deck to this row.\nWhenever a Bronze or Silver enemy becomes wounded, Boost self by 1.",
             "Flavor": "The children o' the night come as punishment from the gods! We's tolerated wizard-folk and non-human filth in our midst too long! Repent! 'Fore yer soul rots, repent!"
         },
         "70010": {
@@ -3563,7 +3563,7 @@
         },
         "70023": {
             "Name": "Kikimore Warrior",
-            "Info": "Deploy: Consume a different Bronze unit in your deck with Strenght no greater than this unit Strenght, then Boost self by its Power.",
+            "Info": "Deploy: Consume a different Bronze unit in your deck with Power no greater than this unit's and Boost self by the consumed unit's base Power.",
             "Flavor": "Come spring, the buggers start to burst through the woodwork. Literally."
         },
         "70024": {
@@ -3573,7 +3573,7 @@
         },
         "70025": {
             "Name": "Syanna",
-            "Info": "Every 2 turns, on turn end, deal Damage equal to the amount this unit is wounded.",
+            "Info": "Every 2 turns, on turn start, deal Damage equal to the amount this unit is wounded.",
             "Flavor": "Your Majesty... The princess has been touched by the curse o' the Black Sun. There's no hope, I'm afraid..."
         },
         "70026": {
@@ -3643,7 +3643,7 @@
         },
         "70050": {
             "Name": "Mad Charge",
-            "Info": "Choose an ally with Armor, that unit then Duels a chosen enemy.",
+            "Info": "Choose an allied unit that is wounded or has Armor and make it Duel an enemy unit.",
             "Flavor": "You can't stop a galloping cavalry horse. So if things go bad, the only thing to do is to lower your lance, close your eyes and pray to the gods."
         },
         "70054": {
@@ -3723,7 +3723,7 @@
         },
         "70084": {
             "Name": "Olgierd Immortal",
-            "Info": "Deathwish: On turn end, Resurrect this unit on the same location.",
+            "Info": "Deathwish: Resurrect this unit in its original position.",
             "Flavor": "All of my dreams have come true. Unfortunately."
         },
         "70085": {
@@ -3738,27 +3738,27 @@
         },
         "70088": {
             "Name": "Swamp Will-o'-the-Wisp",
-            "Info": "Deploy: Move any number of Foglets in your graveyard to the bottom of your deck and apply Impenetrable Fog on the opposite row.",
+            "Info": "Deploy: Move all Foglets from your graveyard to the bottom of your deck and apply Impenetrable Fog to an enemy row. Repeat this ability whenever Torrential Rain appears on the enemy side of the board during your turn.",
             "Flavor": "Fool's fires... those little shiny thingies that shall lead thee to certain doom."
         },
         "70089": {
             "Name": "Artis",
-            "Info": "Deploy: Deal 7 damage to an enemy. If the target is destroyed, spawn a Cultist Oblation to the opposite row.",
+            "Info": "Deploy: Deal 9 Damage to an allied unit. Spawn a Doomed Svalblod Fanatic on this row with base Power equal to the Power that unit lost.",
             "Flavor": "Not all Svalblod priests were forced from the isles... Unfortunately."
         },
         "70090": {
-            "Name": "Cultist Oblation",
-            "Info": "After 2 turns, on turn start, Banish self. Deathwish: Heal a random enemy unit with the most injuries and Strengthen it by 1.",
+            "Name": "Svalblod Cultist",
+            "Info": "During your turn, whenever a unit Transforms into a different unit, Spawn a Doomed copy of this Cultist to the Cultist's left, then deal 4 Damage to self.",
             "Flavor": "They... They's butcherin' folk, Captain! S-sacrifices to a bear god or some such!"
         },
         "70091": {
             "Name": "Magic Lamp",
-            "Info": "At the start of the game, add three copies of The Last Wish to your deck and Discard self. While this card is in a graveyard, Last Wish looks at 3 cards instead of 2.",
+            "Info": "At the start of the game, move this card to the graveyard, then add 3 copies of The Last Wish to your deck. While this card is in the graveyard, your copies of The Last Wish look at 1 additional card.",
             "Flavor": "It's a little tarnished. A little rubbing will make it shiny again."
         },
         "70092": {
             "Name": "Svalblod Brawler",
-            "Info": "Deploy: Choose an enemy, for each Torrential Rain on the board, Damage it by two and gain 1 Armor.",
+            "Info": "Deploy: Deal 2 Damage to an enemy unit for each Hazard on the board. Boost self by the Power that unit lost.",
             "Flavor": "Skellige's no home to murderers and rogues... Their crimes must be repaid in blood."
         },
         "70093": {
@@ -3778,7 +3778,7 @@
         },
         "70096": {
             "Name": "Tuirseach Warship",
-            "Info": "On turn end, deal 2 Damage to a random undamaged unit.",
+            "Info": "On turn end, deal 2 Damage to a random other unit that is not wounded.",
             "Flavor": "The rocky Skellige lands, battered by cold winds, give life only to nettles and moss. But the islanders know that there is fertile soil on the other side of the sea…"
         },
         "70097": {
@@ -3848,7 +3848,7 @@
         },
         "70110": {
             "Name": "Knickers",
-            "Info": "On turn end, if this unit's Power is higher than the number of cards in your hand, Summon this unit on a random row.",
+            "Info": "On turn end, if this unit's Power is at least the number of cards in your hand, Summon it from your deck.",
             "Flavor": "Leave it alone, Knickers! Damn it, leave it alone!"
         },
         "70111": {
@@ -3858,7 +3858,7 @@
         },
         "70112": {
             "Name": "Primal Savagery",
-            "Info": "Deal 3 Damage to a non-Cultist ally, then choose and play one of two Bronze Cultist card from your deck, then Strenghten the unit played by 1.",
+            "Info": "Deal 3 Damage to an allied unit that is not a Cultist, then play a Bronze Cultist card from your deck and Strengthen it by 1.",
             "Flavor": "Not all of Svalblod's worshippers wield bow and blade. They've simply no need."
         },
         "70113": {
@@ -3873,12 +3873,12 @@
         },
         "70115": {
             "Name": "Amnesty",
-            "Info": "Put a Bronze or Silver unit into opponent's hand and set its Power to 1.",
+            "Info": "Toggle the Lock status of a non-Spying Bronze or Silver enemy unit, set its Power to 1, then return it to your opponent's hand.",
             "Flavor": "You did what to who? To be fair, I can’t even recall the specifics anymore."
         },
         "70116": {
             "Name": "Deafening Siren",
-            "Info": "Whenever Torrential Rain is applied to an enemy row, Summon from the graveyard on a random row.",
+            "Info": "At the start of the game, add 2 copies of this unit to the bottom of your deck. Whenever Torrential Rain is applied to an enemy row during your turn, Summon this unit from your graveyard.",
             "Flavor": "Easy, mates! Sirens never attack when... Huh? What d'yous mean Right above me?"
         },
         "70117": {
@@ -3908,7 +3908,7 @@
         },
         "70123": {
             "Name": "Battle Preparation",
-            "Info": "Boost a Bronze Soldier unit in your hand by 2. Then draw a card and play the unit that was Boosted by this card.",
+            "Info": "Play a Bronze Soldier from your hand and Boost it by 2, then draw 1 card.",
             "Flavor": "Many a knight met an untimely death because of his shoddily tied breastplate coming undone."
         },
         "70124": {
@@ -3918,7 +3918,7 @@
         },
         "70125": {
             "Name": "Barnabas Beckenbauer",
-            "Info": "Deploy: Boost another ally unit by 2 for each bronze item in your graveyard",
+            "Info": "Deploy: For each Item in your graveyard, Boost another allied unit by 2.",
             "Flavor": "Arrived here with his peddler's wagon full o' tricks an' gadgets. Went from house tae house, praised his rubbish tae the high heavens. An' what's it he sold us? Bombs that go off in yer hand! Beard-growth formula that makes yer hair catch fire!"
         },
         "70126": {
@@ -3948,7 +3948,7 @@
         },
         "70131": {
             "Name": "Count Caldwell",
-            "Info": "Deploy: Swap the Base Strength of 2 enemy units on the same row.",
+            "Info": "Deploy: Exchange the base Power of 2 enemy units.",
             "Flavor": "Your Majesty… For the queen to question commoners, why, it's simply not proper…"
         },
         "70132": {
@@ -3993,7 +3993,7 @@
         },
         "70140": {
             "Name": "Dryad Grovekeeper",
-            "Info": "Deploy: Transform a non-Gold ally into this card without changing its Power, then set its Power into base Strength. Boost all Dryad allies with Power lower than this unit by 1.",
+            "Info": "Deploy: Transform an allied Bronze or Silver unit into a copy of this unit, preserving the target's base Power. Then Boost allied units with less Power than this unit by 1.",
             "Flavor": "Is it true? That flowers in Brokilon bloom seven times a year? But... How can that be?"
         },
         "70141": {
@@ -4023,7 +4023,7 @@
         },
         "70146": {
             "Name": "Gael",
-            "Info": "Apply Golden Froth to the opposite enemy row, then Drain every unit on that row by 2. At the start of your third subsequent turn, repeat this ability.",
+            "Info": "Apply Golden Froth to the opposite row, then Drain 1 Power from each unit on that row. After 2 turns, at turn start, repeat this ability.",
             "Flavor": "A fondness for shiny trinkets is not a trait unique to magpies."
         },
         "70147": {
@@ -4033,7 +4033,7 @@
         },
         "70148": {
             "Name": "Alp",
-            "Info": "On turn end, if there is no unit with higher Power on the opposite row, Drain a random enemy on that row.",
+            "Info": "At the end of your turn, if no unit on the opposite row has more Power than this unit, Drain 1 Power from one of the Highest enemy units on that row.",
             "Flavor": "The townsfolk, long plagued with horrific nightmares, posted a desperate plea for help... Hmm. An alp, gotta be, the witcher grumbled to himself."
         },
         "70149": {
@@ -4073,7 +4073,7 @@
         },
         "70156": {
             "Name": "Piercing Missile",
-            "Info": "Deal 7 Damage to an enemy unit ignoring Armour. If this unit is Boosted, Damage it by 10 instead.",
+            "Info": "Deal 7 Armor-piercing Damage to an enemy unit. If the target is Boosted, deal 10 Armor-piercing Damage instead.",
             "Flavor": "There's no armor that can't be pierced."
         },
         "70157": {
@@ -4093,7 +4093,7 @@
         },
         "70160": {
             "Name": "Vildkaarl",
-            "Info": "Deploy: Deal 4 Damage to adjacent units.",
+            "Info": "Deploy: Deal 4 Damage to adjacent units, then Boost self by the total Power they lost.",
             "Flavor": "Strike me! C'mon, harder! You call this pain?!"
         },
         "70161": {
@@ -4103,7 +4103,7 @@
         },
         "70162": {
             "Name": "Scarab",
-            "Info": "If spying move to oposite row after you pass.",
+            "Info": "When your opponent passes, move this unit to the opposite row.",
             "Flavor": "In Zerrikania, they’re considered a symbol of resurrection. But to be born again, first you have to die."
         },
         "70163": {
@@ -4118,7 +4118,7 @@
         },
         "70165": {
             "Name": "Vivienne de Tabris",
-            "Info": "Deploy: Transform an ally unit into a different Gold unit from your starting deck, and Boost it by 2.",
+            "Info": "Deploy: Transform an allied unit into a Gold unit from your starting deck other than Vivienne de Tabris, then Boost it by 2.",
             "Flavor": "Vivienne's a bit of an odd duck for a lady-in-waitin'. But by the Gods, ye can't deny her beauty an' grace!"
         },
         "70166": {
@@ -4133,7 +4133,7 @@
         },
         "70168": {
             "Name": "Ogre Warrior",
-            "Info": "At the start of the turn after 3 turns, if you control the Highest unit, Boost self by half its Power.",
+            "Info": "After 3 turns, on turn start, if you control the Highest unit, Boost self by half this unit's Power.",
             "Flavor": "You is idiot steak!"
         },
         "70169": {
@@ -4158,7 +4158,7 @@
         },
         "70173": {
             "Name": "Deadeye Ambush",
-            "Info": "Select an ally, Boost it by 5 and move it to the row below.\nThen select an enemy, Damage it by 5 and move it to the melee row.",
+            "Info": "Move an allied unit up one row and Boost it by 5. Move an enemy unit to the enemy Melee row and deal 5 Damage to it.",
             "Flavor": "One, two, come into view; Three, four, hide 'hind the door; Five, six, this'll be quick; Seven, eight, come meet your fate!"
         },
         "70174": {
@@ -4243,22 +4243,22 @@
         },
         "80001": {
             "Name": "Auberon: King",
-            "Info": "He'll drop a white frost.",
+            "Info": "When one world ends, another begins.",
             "Flavor": "The end of one world can be the beginning of another."
         },
         "80002": {
             "Name": "Auberon: Invader",
-            "Info": "He will awaken the Wild Hunt.",
+            "Info": "All who refuse to obey will be banished!",
             "Flavor": "If they will not submit, they shall be driven out!"
         },
         "80003": {
             "Name": "Auberon: Conqueror",
-            "Info": "He will conquer the world.",
+            "Info": "After more than 650 years, nothing surprises me.",
             "Flavor": "After having lived over six hundred and fifty years, little remains to excite."
         },
         "89004": {
             "Name": "Gascon: Iron Falcon",
-            "Info": "Charm the Highest enemy on the opposite. Can't be affected by status effects, Booat Deck by point.",
+            "Info": "Charm the Highest enemy unit. [Unaffected by status effects. Boosts the deck based on the selected score.]",
             "Flavor": "I'm doing what I used to do and they're paying me for it!"
         },
         "89005": {
@@ -4273,7 +4273,7 @@
         },
         "89007": {
             "Name": "Iron Falcon Knife Juggler",
-            "Info": "Generate a copy of oneself with the same power, and give 1 point of gain to cards with the same name on the field.",
+            "Info": "Spawn a Doomed copy of this unit with the same Power, then Boost all copies on the board by 1.",
             "Flavor": "The weapon's short, but its range is long."
         },
         "89008": {
@@ -4343,7 +4343,7 @@
         },
         "70197": {
             "Name": "Draug: Northern Realms",
-            "Info": "Deploy: Resurrect random units to this unit's row as 1-Power Draugirs until you fill the row.",
+            "Info": "Deploy: Choose up to 8 units in your graveyard and Resurrect them on this row as 1-Power Draugirs.",
             "Flavor": "Some men cannot admit defeat. Some keep fighting from beyond the grave."
         },
         "70198": {
@@ -4388,7 +4388,7 @@
         },
         "70206": {
             "Name": "Skjordal Drummond",
-            "Info": "Discard a Bronze Clan unit from your deck, then Resurrect a differently named Bronze unit from the same Clan.",
+            "Info": "Discard a Clan unit from your deck, then Resurrect a differently named Bronze unit from the same Clan.",
             "Flavor": ""
         },
         "70207": {
@@ -4429,6 +4429,141 @@
         "70213": {
             "Name": "Kikimore Queen",
             "Info": "At the start of every 2nd allied turn, advance the Countdown of all other allied Insectoid units once. Immune.",
+            "Flavor": ""
+        },
+        "130010": {
+            "Name": "Roach: Promoted",
+            "Info": "Whenever you play a Gold unit from your hand, Summon this unit. If it is in your hand, play it on a random row, then draw a card. If it is in your graveyard, return it to your deck.",
+            "Flavor": ""
+        },
+        "130020": {
+            "Name": "King of Beggars: Promoted",
+            "Info": "Strengthen self until your score is 1 higher than your opponent's, up to 20 Power.",
+            "Flavor": ""
+        },
+        "130030": {
+            "Name": "Sarah: Promoted",
+            "Info": "Swap 3 cards of the same rarity.",
+            "Flavor": ""
+        },
+        "130040": {
+            "Name": "Iris' Companions: Promoted",
+            "Info": "Discard 1 card, then move 1 card from your deck to your hand.",
+            "Flavor": ""
+        },
+        "130050": {
+            "Name": "Germain Piquant: Promoted",
+            "Info": "Spawn 3 Cows on each side of this unit.",
+            "Flavor": ""
+        },
+        "130060": {
+            "Name": "Nivellen: Promoted",
+            "Info": "Move all units on a chosen row and the opposite row to random rows.",
+            "Flavor": ""
+        },
+        "130070": {
+            "Name": "Stregobor: Promoted",
+            "Info": "Truce: Look at 2 units from your opponent's deck and move one to the top. Both players draw a unit and set its Power to 1.",
+            "Flavor": ""
+        },
+        "130080": {
+            "Name": "Johnny: Promoted",
+            "Info": "Discard a card from your hand and add a base copy of a card of the same rarity from your opponent's starting deck to your hand.",
+            "Flavor": ""
+        },
+        "130090": {
+            "Name": "Cyprian Wiley: Promoted",
+            "Info": "Weaken a unit by 8.",
+            "Flavor": ""
+        },
+        "130100": {
+            "Name": "Ocvist: Promoted",
+            "Info": "Single-Use.\nAfter 3 turns, on turn start, deal 1 Damage to all enemy units, then return this unit to your hand.",
+            "Flavor": ""
+        },
+        "130110": {
+            "Name": "Carlo “Cleaver” Varese",
+            "Info": "Deal 9 Damage. Deal the excess Damage to units adjacent to the target.",
+            "Flavor": ""
+        },
+        "130120": {
+            "Name": "Myrgtabrakke: Promoted",
+            "Info": "Deal 4, 3, 2 and 1 Damage in succession.",
+            "Flavor": ""
+        },
+        "130130": {
+            "Name": "Vesemir: Promoted",
+            "Info": "Summon Eskel and Lambert and transform them into their Gold Promoted versions.",
+            "Flavor": ""
+        },
+        "130140": {
+            "Name": "Eskel: Promoted",
+            "Info": "Summon Vesemir and Lambert and transform them into their Gold Promoted versions.",
+            "Flavor": ""
+        },
+        "130150": {
+            "Name": "Olgierd von Everec: Promoted",
+            "Info": "On turn start, Resurrect this unit and Weaken it by half.",
+            "Flavor": ""
+        },
+        "130160": {
+            "Name": "Operator: Promoted",
+            "Info": "Single-Use.\nTruce: Add a base copy of a Bronze or Silver card without Single-Use from your hand to both players' hands.",
+            "Flavor": ""
+        },
+        "130170": {
+            "Name": "Lambert: Promoted",
+            "Info": "Summon Vesemir and Eskel and transform them into their Gold Promoted versions.",
+            "Flavor": ""
+        },
+        "130180": {
+            "Name": "Vaedermakar: Promoted",
+            "Info": "Generate a Bronze or Silver Neutral Hazard card, Clear Skies, or Alzur's Thunder.",
+            "Flavor": ""
+        },
+        "130190": {
+            "Name": "Iris von Everec: Promoted",
+            "Info": "Spying.\nDeathwish: Boost 6 random units on the opposite side by 5.",
+            "Flavor": ""
+        },
+        "130200": {
+            "Name": "Dorregaray of Vole: Promoted",
+            "Info": "Generate a Silver Promoted Savage Bear, Wyvern, Barbegazi, or Drowner.",
+            "Flavor": ""
+        },
+        "130210": {
+            "Name": "Dudu: Promoted",
+            "Info": "Transform into a copy of a unit.",
+            "Flavor": ""
+        },
+        "130220": {
+            "Name": "Prize-Winning Cow: Promoted",
+            "Info": "Deathwish: Spawn a Chort on this row and deal 2 Damage to all units on the opposite row.",
+            "Flavor": ""
+        },
+        "240140": {
+            "Name": "Drowner: Promoted",
+            "Info": "Move 2 enemy units to the opposite row and deal 2 Damage to each. If the destination row is under a Hazard, deal 4 Damage instead.",
+            "Flavor": ""
+        },
+        "240230": {
+            "Name": "Wyvern",
+            "Info": "Deal 7 Damage to an enemy unit.",
+            "Flavor": ""
+        },
+        "240250": {
+            "Name": "Barbegazi",
+            "Info": "Resilience.\nConsume an allied unit and Boost self by its Power.",
+            "Flavor": ""
+        },
+        "640080": {
+            "Name": "Savage Bear: Promoted",
+            "Info": "Whenever a unit appears on your opponent's side of the board, deal 1 Damage to it.",
+            "Flavor": ""
+        },
+        "70189": {
+            "Name": "Arcane Tome",
+            "Info": "NOT CURRENTLY IN THE GAME.",
             "Flavor": ""
         }
     }

@@ -16,6 +16,22 @@ namespace Cynthia.Card.Server.Tests
 {
     public class DiyAiCardPoolTests
     {
+        [Theory]
+        [InlineData("en")]
+        [InlineData("pl")]
+        [InlineData("ru")]
+        public void EveryCardWithRulesHasALocalizedDescription(string language)
+        {
+            var locale = JsonConvert.DeserializeObject<GameLocale>(File.ReadAllText(
+                FindRepositoryFile($"src/Cynthia.Card/src/Cynthia.Card.Server/Locales/{language}.json")));
+            foreach (var card in GwentMap.CardMap.Values.Where(card => !string.IsNullOrWhiteSpace(card.Info)))
+            {
+                Assert.True(locale.CardLocales.TryGetValue(card.CardId, out var text)
+                    && !string.IsNullOrWhiteSpace(text.Name) && !string.IsNullOrWhiteSpace(text.Info),
+                    $"{language} is missing the name or rules for {card.CardId} ({card.Name})");
+            }
+        }
+
         [Fact]
         public void OctoberTwentyFourthBatchAppendsQueenAndPromotesPlumardWithoutChangingHistory()
         {

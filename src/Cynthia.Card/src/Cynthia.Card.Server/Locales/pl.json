@@ -752,10 +752,10 @@
         "GaunterODimm_3_HigherThanSix": "Większa niż 6.",
         "Aguara_1_BoostLowest": "Wzmocnij najsłabszego sojusznika o 5.",
         "Aguara_2_DamageHighest": "Zadaj najsilniejszemu wrogowi 5 pkt obrażeń.",
-        "Aguara_3_BoostHand": "Wzmocnij losową lojalną jednostkę w swojej ręce o 5.",
+        "Aguara_3_BoostHand": "Wzmocnij wybraną jednostkę w swojej ręce o 5.",
         "Aguara_4_CharmElf": "Rzuć urok na losowego wrogiego Elfa o sile 5 lub mniejszej.",
-        "DetlaffCrimsonCurse_1_Boon": "Wygnaj 3 brązowe bestię lub wampiry z Twojego cmentarza, następnie stwórz 3 krwawe księżyce we wszystkich rzędach przeciwnika.",
-        "DetlaffCrimsonCurse_2_Hazard": "Wygnaj 3 brązowe bestię lub wampiry z Twojego cmentarza, następnie stwórz 3 pełnie we wszystkich Twoich rzędach.",
+        "DetlaffCrimsonCurse_1_Boon": "Wygnaj 3 Bestie lub Wampiry ze swojego cmentarza. Następnie rzuć Pełnię na wszystkie swoje rzędy.",
+        "DetlaffCrimsonCurse_2_Hazard": "Wygnaj 3 Bestie lub Wampiry ze swojego cmentarza. Następnie rzuć Krwawy Księżyc na wszystkie rzędy przeciwnika.",
         "WeavessIncantation_1_Strenghten": "Ulepsz wszystkie inne swoje Relikty gdziekolwiek są o 2.",
         "WeavessIncantation_2_PlayRelict": "Zagraj brązowy lub srebrny Relikt ze swojej talii i ulepsz go o 2.",
         "LethoKingslayer_1_Destroy": "Zniszcz wrogiego Dowódcę i wzmocnij tę jednostkę o 5.",
@@ -768,13 +768,13 @@
         "RocheMerciless_2_DestroyAmbush": "Zniszcz zakrytą wrogą zasadzke.",
         "IsengrimOutlaw_1_PlaySpecial": "Zagraj brązową lub srebrną kartę specjalną.",
         "IsengrimOutlaw_2_CreateElf": "Stwórz srebrnego Elfa bez statusu szpiega spoza swojej talii początkowej.",
-        "TheGreatOak_1_Weaken": "Osłab jednostkę o połowe jej podstawowej siły.",
-        "TheGreatOak_2_Resurrect": "Wskrześ Brązową Driade i wtasuj ją w talie na koniec tury.",
+        "TheGreatOak_1_Weaken": "Osłab wrogą jednostkę o połowę jej siły bazowej.",
+        "TheGreatOak_2_Resurrect": "Wskrześ brązową Driadę i zwróć ją do swojej talii.",
         "Hammond_1_SpawnMachine": "Stwórz Skelligijską brązową maszynę.",
-        "Hammond_2_BoostMachines": "Wzmocnij wszystkie przyjazne maszyny na planszy o 2.",
+        "Hammond_2_BoostMachines": "Ulepsz wszystkie sojusznicze Maszyny o 2.",
         "BoneTalisman_1_ResurectBeast": "Wskrześ brązową Bestię lub Kultystę.",
         "BoneTalisman_2_Strenghten": "Uzdrów sojusznika i ulepsz go o 3.",
-        "Winch_1_Resurect": "Zagraj brązową maszyne ze swojego cmentarza i daj jej Fatum.",
+        "Winch_1_Resurect": "Wskrześ brązową Maszynę i daj jej Fatum.",
         "Winch_2_Boost": "Wzmocnij wszystkie maszyny po twojej stronie o 3.",
         "Mardroeme_1_Strenghten": "Zresetuj jednostkę i ulepsz ją o 3.",
         "Mardroeme_2_Weaken": "Zresetuj jednostkę i osłab ją o 3.",
@@ -798,7 +798,7 @@
         "Masquerade_ChangeGold": "Zmień jakość wybranej jednostki na złotą.",
         "Masquerade_ChangeSilver": "Zmień jakość wybranej jednostki na srebrną.",
         "Masquerade_ChangeCopper": "Zmień jakość wybranej jednostki na brązową.",
-        "AxelThreeEyes_1_SpawnCrows": "Stwórz po 1 Kruku w każdym rzędzie.",
+        "AxelThreeEyes_1_SpawnCrows": "Stwórz po 1 Wronie w każdym rzędzie.",
         "AxelThreeEyes_2_CreateCrowEyes": "Dodaj 2 Wronie Oczy na spód swojej talii, a następnie zagraj najwyżej położone Wronie Oko ze swojej talii.",
         "GezrasOfLeyda_1_Strengthen": "Strengthen by 1",
         "GezrasOfLeyda_2_Weaken": "Weaken to 1",
@@ -928,7 +928,7 @@
         },
         "12011": {
             "Name": "Jaskier Przechwałki",
-            "Info": "Rozmieszczenie: Wzmocnij tę jednostkę o 3 pkt za każdą złotą kartę Geralta, Yennefer, Triss i Zoltana w twojej talii początkowej.",
+            "Info": "Rozmieszczenie: Zagraj z ręki Geralta z Rivii albo Triss Merigold, a następnie dobierz kartę.",
             "Flavor": "Jaskier opowiadał mi o waszych przygodach. Jak zagrzewał cię śpiewem do walki, jak okiełznał kejrana grą na lutni..."
         },
         "12012": {
@@ -938,17 +938,17 @@
         },
         "12013": {
             "Name": "Lambert Fechmistrz",
-            "Info": "Rozmieszczenie: Zadaj 5 pkt obrażeń wszystkim egzemplarzom wrogiej jednostki.",
+            "Info": "Rozmieszczenie: Wybierz wrogą jednostkę i zadaj po 4 pkt obrażeń wszystkim egzemplarzom tej jednostki.",
             "Flavor": "Nie ucz ojca dzieci robić."
         },
         "12014": {
             "Name": "Triss Motyle",
-            "Info": "Na koniec tury Wzmocnij najsłabszych sojuszników o 1.",
+            "Info": "Na koniec tury wzmocnij pozostałych najsłabszych sojuszników o 1.",
             "Flavor": "Kapitanie... nasze strzały, one... mają skrzydła!"
         },
         "12015": {
             "Name": "Zoltan Szelma",
-            "Info": "Rozmieszczenie: Wybierz: Stwórz Dudę Towarzysza, który wzmocni 3 sąsiadujące jednostki o 2 lub Stwórz Dudę Mąciciela, który zada 3 sąsiadującym jednostkom 2 pkt obrażeń.",
+            "Info": "Rozmieszczenie: Stwórz Dudę Towarzysza, który wzmocni 2 sąsiadujące jednostki o 2, albo Dudę Mąciciela, który zada 2 sąsiadującym jednostkom po 2 pkt obrażeń.",
             "Flavor": "Wybaczcie. Mądre to zamorskie ptaszysko, ale nieobyczajne. Dziesięć talarów za cudaka dałem."
         },
         "12016": {
@@ -963,17 +963,17 @@
         },
         "12018": {
             "Name": "Ihuarraquax",
-            "Info": "Rozmieszczenie: Zadaj tej jednostce 5 pkt obrażeń. Następnym razem, gdy siła tej jednostki będzie równa jej sile bazowej, zadaj po 7 pkt obrażeń 3 losowym wrogom na koniec tury.",
+            "Info": "Rozmieszczenie: Zadaj tej jednostce 5 pkt obrażeń. Gdy na koniec twojej tury jej siła po raz pierwszy zrówna się z siłą bazową, zadaj po 7 pkt obrażeń 3 wybranym wrogom.",
             "Flavor": "Niemożliwa niemożliwość, pomyślała Ciri, przytomniejąc, zbierając myśli. Przecież jednorożców już nie ma na świecie, przecież wymarły."
         },
         "12019": {
             "Name": "Ciri",
-            "Info": "Gdy przegrasz rundę, cofnij tę jednostkę do swojej ręki.",
+            "Info": "Gdy przegrasz rundę, zwróć tę jednostkę do swojej ręki. 2 pkt pancerza.",
             "Flavor": "Ja mogę iść, gdzie chcę i kiedy chcę."
         },
         "12020": {
             "Name": "Gaunter O'Dimm",
-            "Info": "Rozmieszczenie: Załóż się z Gaunterem:Zgadnij czy siła karty, którą wybrał do zagrania jest mniejsza od 6.",
+            "Info": "Rozmieszczenie: Krupier losuje jednostkę. Zgadnij, czy jej siła jest większa od 6, równa 6 czy mniejsza od 6. Jeśli zgadniesz, zagraj tę kartę.",
             "Flavor": "Życzenia twe spełni zawsze z ochotą, da ci brylanty i srebro, i złoto."
         },
         "12021": {
@@ -993,7 +993,7 @@
         },
         "12024": {
             "Name": "Yennefer",
-            "Info": "Rozmieszczenie: Wybierz: Stwórz Jednorożca, lub Chironexa.",
+            "Info": "Rozmieszczenie: Stwórz Jednorożca, który wzmocni wszystkie inne jednostki o 2, albo Chironexa, który zada wszystkim innym jednostkom po 2 pkt obrażeń.",
             "Flavor": "Odziana w kompozycję czerni i bieli, przywodziła na myśl grudniowy poranek."
         },
         "12025": {
@@ -1008,7 +1008,7 @@
         },
         "12027": {
             "Name": "Aguara",
-            "Info": "Rozmieszczenie: Wybierz dwa: Wzmocnij najsłabszego sojusznika o 5; Wzmocnij losową lojalną jednostkę w swojej ręce o 5; Zadaj najsilniejszemu wrogowi 5 pkt obrażeń; Rzuć urok na losowego wrogiego Elfa o sile 5 lub mniejszej.",
+            "Info": "Rozmieszczenie: Wybierz dwie opcje.\nWzmocnij najsłabszego sojusznika o 5.\nWzmocnij wybraną jednostkę w swojej ręce o 5.\nZadaj najsilniejszemu wrogowi 5 pkt obrażeń.\nRzuć urok na losowego wrogiego Elfa o sile 5 lub mniejszej.",
             "Flavor": "Uważaj, bo jak będziesz niegrzeczny oddam cię Aguarze!"
         },
         "12028": {
@@ -1103,7 +1103,7 @@
         },
         "13004": {
             "Name": "Towarzysze Iris",
-            "Info": "Rozmieszczenie: Dobierz kartę po czym odrzuć losową kartę z ręki, jeśli masz na planszy Iris Widmo, zamiast tego wybierz kartę którą chcesz odrzucić.",
+            "Info": "Rozmieszczenie: Przenieś kartę ze swojej talii do ręki, a następnie odrzuć losową kartę.",
             "Flavor": "Wolimy zachować nasze imiona dla siebie. Myśl o nas jako o... Przyjaciołach domu."
         },
         "13005": {
@@ -1118,7 +1118,7 @@
         },
         "13007": {
             "Name": "Stregobor",
-            "Info": "Rozmieszczenie, Jednorazowa, Rozejm: Każdy gracz dobiera jednostkę i zmienia jej siłę na 1.",
+            "Info": "Rozmieszczenie, Rozejm: Każdy gracz dobiera jednostkę i ustawia jej siłę na 1.",
             "Flavor": "Wiedźmin spotykał w życiu złodziei wyglądających jak rajcy miejscy, rajców wyglądających jak proszalne dziady, i królów wyglądających jak złodzieje. A Stregobor zawsze wyglądał tak, jak wedle wszystkich prawideł i wyobrażeń winien wyglądać czarodziej."
         },
         "13008": {
@@ -1193,7 +1193,7 @@
         },
         "13022": {
             "Name": "Krowa Czempionka",
-            "Info": "Zemsta: Stwórz Czarta w losowym rzędzie.",
+            "Info": "Zemsta: Stwórz Czarta w tym rzędzie.",
             "Flavor": "Muuuuu."
         },
         "13023": {
@@ -1213,12 +1213,12 @@
         },
         "13026": {
             "Name": "Zwierciadło Bekkera",
-            "Info": "Przenieś do 11 pkt siły między najsilniejszą i najsłabszą jednostką.",
+            "Info": "Zadaj najsilniejszej jednostce na polu bitwy do 10 pkt obrażeń z pominięciem pancerza. Wzmocnij najsłabszą jednostkę na polu bitwy o tę samą wartość.",
             "Flavor": "Gdy długo spoglądamy w otchłań, otchłań spogląda również w nas."
         },
         "13027": {
             "Name": "Róg Dowódcy",
-            "Info": "Wzmocnij 7 sąsiadujących jednostek o 3.",
+            "Info": "Wzmocnij 5 sąsiadujących jednostek o 3.",
             "Flavor": "Plus jeden do morale, minus trzy do słuchu."
         },
         "13028": {
@@ -1273,7 +1273,7 @@
         },
         "13038": {
             "Name": "Białe Zimno",
-            "Info": "Rzuć Trzaskający Mróz na 2 sąsiadujące wrogie rzędy.",
+            "Info": "Rzuć Zagrożenie na 2 sąsiadujące wrogie rzędy. Na początku tury zadaj po 2 pkt obrażeń najsłabszej jednostce w każdym z tych rzędów.",
             "Flavor": "To Tedd Deireadh, Czas Końca. Świat zniszczony przez Białe Zimno."
         },
         "13039": {
@@ -1298,7 +1298,7 @@
         },
         "13043": {
             "Name": "Smoczy Sen",
-            "Info": "Rzuć na wrogi rząd Zagrożenie, które wybuchnie, gdy zagrana zostanie kolejna karta specjalna, zadając wszystkim jednostkom w tym rzędzie 4 pkt obrażeń.",
+            "Info": "Rzuć na wrogi rząd Zagrożenie. Gdy którykolwiek z graczy zagra kartę specjalną o innej nazwie niż Smoczy Sen, zadaj wszystkim jednostkom w tym rzędzie po 4 pkt obrażeń.",
             "Flavor": "Kult Smoków jest ważną częścią codziennego życia w Zerrikani, nic więc dziwnego, że nazywają swoje uzbrojenie na ich cześć."
         },
         "13044": {
@@ -1338,7 +1338,7 @@
         },
         "14007": {
             "Name": "Kajdany z Dwimerytu",
-            "Info": "Aktywuj lub dezaktywuj zablokowanie jednostki. Jeśli jest wrogiem, zadaj jej 5 pkt obrażeń.",
+            "Info": "Zmień stan Zablokowania jednostki. Jeśli jest wrogiem, zadaj jej 4 pkt obrażeń.",
             "Flavor": "Redańczycy zatrzasnęli okowy na wykręconych do tyłu rękach czarodzieja. Terranova zakrzyczał, zatargał się, zgiął, zacharczał w wymiotnym odruchu. Geralt wiedział już, z czego zrobiono kajdany."
         },
         "14008": {
@@ -1348,7 +1348,7 @@
         },
         "14009": {
             "Name": "Brzask",
-            "Info": "Stwórz Czyte Niebo lub Rajd.",
+            "Info": "Wybierz: Wzmocnij o 2 wszystkich rannych sojuszników pod wpływem Zagrożeń i usuń wszystkie Zagrożenia ze swojej strony pola bitwy albo zagraj losową brązową jednostkę ze swojej talii.",
             "Flavor": ""
         },
         "14010": {
@@ -1398,7 +1398,7 @@
         },
         "14019": {
             "Name": "Ulewny Deszcz",
-            "Info": "Rzuć na wrogi rząd Zagrożenie, które zadaje 1 pkt. obrażeń najsłabszej i najsilniejszej jednostce na początku tury.",
+            "Info": "Rzuć na wrogi rząd Zagrożenie. Na początku tury zadaj 1 pkt obrażeń najsilniejszej jednostce w tym rzędzie, a następnie 1 pkt obrażeń najsłabszej.",
             "Flavor": "„Wieża oblężnicza utknęła w błocie!” „Widzę, idioto. Trąb na odwrót”."
         },
         "14020": {
@@ -1413,7 +1413,7 @@
         },
         "14022": {
             "Name": "Doppler",
-            "Info": "Stwórz losową brązową jednostkę ze swojej frakcji.",
+            "Info": "Stwórz brązową jednostkę ze swojej frakcji spoza talii początkowej, której siła jest równa liczbie kart w twojej ręce. Jeśli nie ma takiej jednostki, stwórz Chłopa.",
             "Flavor": "Ludzie nienawidzą ich do tego stopnia, że zwykła kara śmierci im nie wystarcza - złapany doppler jest przywiązywany do kija, oblepiany grubo gliną i pieczony na ogniu."
         },
         "14023": {
@@ -1453,7 +1453,7 @@
         },
         "15003": {
             "Name": "Sklep Czarodziej",
-            "Info": "Wyślij Sklepa do akademii dla chłopców w Ban Ard. Dobierz 1 kartę; Rzuć urok na losowego wroga; Stwórz losowe zagrożenia na wszystkich rzędach przeciwnika; Zadaj 10 pkt. obrażeń jednostce i 5 pkt jej sąsiadom; Zagraj kartę specjalną z twojej talii",
+            "Info": "Wyślij Sklepa do akademii dla chłopców w Ban Ard. Wybierz jeden z dostępnych efektów.\nDobierz kartę.\nRzuć urok na losowego wroga.\nStwórz losowe Zagrożenie w każdym wrogim rzędzie.\nZadaj 10 pkt obrażeń wrogowi i po 5 pkt jego sąsiadom.\nZagraj brązową lub srebrną kartę specjalną ze swojej talii.",
             "Flavor": "Sklep jest znany z tego, że ma niezłą wyobraźnię. Jaki inny troll patrzyłby na dziury w ziemi i widział portale?"
         },
         "15004": {
@@ -1468,12 +1468,12 @@
         },
         "15006": {
             "Name": "Duda Mąciciel",
-            "Info": "Rozmieszczenie: Zadaj 2 pkt obrażeń 3 jednostkom po obu stronach tej jednostki.",
+            "Info": "Rozmieszczenie: Zadaj po 2 pkt obrażeń maksymalnie 2 jednostkom po każdej stronie tej jednostki.",
             "Flavor": "Papuga Zoltana miała niezwykły talent do irytowania wszystkich, którym weszła w drogę. W tym Zoltana."
         },
         "15007": {
             "Name": "Duda Towarzysz",
-            "Info": "Rozmieszczenie: Wzmocnij 3 jednostki po obu stronach tej jednostki o 2.",
+            "Info": "Rozmieszczenie: Wzmocnij o 2 maksymalnie 2 jednostki po każdej stronie tej jednostki.",
             "Flavor": "Zna sto słów - osiemdziesiąt z nich to przekleństwa, reszta to łączniki."
         },
         "15008": {
@@ -1543,7 +1543,7 @@
         },
         "22002": {
             "Name": "Draug",
-            "Info": "Rozmieszczenie: Wskrześ jednostki jako Draugirów o sile 1 do wypełnienia nimi tego rzędu.",
+            "Info": "Rozmieszczenie: Wybierz do 8 jednostek ze swojego cmentarza i wskrześ je w tym rzędzie jako Draugiry o sile 1.",
             "Flavor": "Generał nie pogodził się z przegraną. Zginął, ale walczy dalej."
         },
         "22003": {
@@ -1568,7 +1568,7 @@
         },
         "22007": {
             "Name": "Kejran",
-            "Info": "Rozmieszczenie: Pochłoń jednostkę o sile 8 lub mniejszej i wzmocnij tę jednostkę o jej siłę.",
+            "Info": "Rozmieszczenie: Pochłoń jednostkę o sile 7 lub mniejszej i wzmocnij się o jej siłę.",
             "Flavor": "„Ten pień tam, z lewej... On się rusza!” „To nie pień. To macka”."
         },
         "22008": {
@@ -1578,7 +1578,7 @@
         },
         "22009": {
             "Name": "Imlerith Sabat",
-            "Info": "Na koniec tury stocz pojedynek z najsilniejszym wrogiem. Jeśli ta jednostka przeżyje, uzdrów ją o 2 i daj jej 2 pkt pancerza. Powtórz do 2 razy w kolejnych rundach. 2 pkt pancerza.",
+            "Info": "2 pkt pancerza. Na koniec swojej tury stocz pojedynek z najsilniejszym wrogiem. Jeśli przeżyjesz, ulecz się o 2 i zyskaj 2 pkt pancerza. Ta zdolność może się uruchomić łącznie 3 razy.",
             "Flavor": "Siostry powiedziały, że przyjdziesz. Widziały twoje nadejście w lustrze wody."
         },
         "22010": {
@@ -1628,7 +1628,7 @@
         },
         "23005": {
             "Name": "Ifrit",
-            "Info": "Rozmieszczenie: Stwórz 4 Pomniejsze Ifirty po prawej stronie tej jednostki.",
+            "Info": "Rozmieszczenie: Stwórz 3 Pomniejsze Ifryty po prawej stronie tej jednostki.",
             "Flavor": "No, teraz to się zrobi gorąco."
         },
         "23006": {
@@ -1733,7 +1733,7 @@
         },
         "24004": {
             "Name": "Arcygryf",
-            "Info": "Rozmieszczenie: Usuń Zagrożenia z rzędu tej jednostki. Przenieś brązową kartę z cmentarza przeciwnika do twojego cmentarza.",
+            "Info": "Rozmieszczenie: Usuń Zagrożenie z tego rzędu. Przenieś brązową jednostkę z cmentarza przeciwnika na swój cmentarz.",
             "Flavor": "Uważany za ucieleśnienie odwagi, lojalności i ducha walki - wartości, z których słyną Gryfici. Nazwa Szkoły Gryfa wywodzi się jednak nie od mitycznej bestii, a od przydomku pewnego błędnego rycerza, który zaszczepił te ideały w sercu jej założyciela."
         },
         "24005": {
@@ -1763,7 +1763,7 @@
         },
         "24010": {
             "Name": "Olbrzymi Krabopająk",
-            "Info": "Gdy pochłoniesz jednostkę, stwórz Młode Krabopająka w losowym rzędzie. Powtórz do  3 razy.",
+            "Info": "Za każdym razem, gdy sojusznik pochłonie jednostkę, stwórz Młode Krabopająka w losowym rzędzie. Ta zdolność może się uruchomić łącznie 4 razy.",
             "Flavor": "To... To się rusza!"
         },
         "24011": {
@@ -1783,7 +1783,7 @@
         },
         "24014": {
             "Name": "Utopiec",
-            "Info": "Rozmieszczenie: Przenieś wroga do przeciwnego rzędu i zadaj mu 2 pkt obrażeń. Jeśli rząd ten znajduje się pod wpływem Zagrożenia, zamiast tego zadaj 5 pkt obrażeń.",
+            "Info": "Rozmieszczenie: Przenieś wroga do przeciwległego rzędu i zadaj mu 2 pkt obrażeń. Jeśli ten rząd jest pod wpływem Zagrożenia, zamiast tego zadaj mu 4 pkt obrażeń.",
             "Flavor": "Chociaż wiedźmak wielce chciwy a na złoto łasy, nie dać onemu za utopca więcej jak srebrny grosz albo półtorak."
         },
         "24015": {
@@ -1868,7 +1868,7 @@
         },
         "24031": {
             "Name": "Nekker",
-            "Info": "Za każdym razem gdy pochłaniasz sojusznika wzmocnij te jednostkę o 1, gdziekolwiek się znajduję.\nZemsta: Wezwij egzemplarz tej karty ze swojej talii.",
+            "Info": "Gdy ta jednostka znajduje się w twojej ręce, talii lub po twojej stronie pola bitwy, wzmocnij ją o 1 za każdym razem, gdy sojusznik pochłonie jednostkę.\nZemsta: Wezwij egzemplarz tej karty ze swojej talii.",
             "Flavor": "Małe, szybkie i wredne."
         },
         "24032": {
@@ -1978,7 +1978,7 @@
         },
         "32002": {
             "Name": "Xarthisius",
-            "Info": "Rozmieszczenie: Zobacz wszystkie karty z talii przeciwnika i przenieś jedną z nich na jej spód.",
+            "Info": "Rozmieszczenie: Obejrzyj talię przeciwnika. Umieść wybraną kartę na spodzie tej talii i zmień jej stan Zablokowania.",
             "Flavor": "Astrologia, hydromancja, haruspicja, ceromancja. Owomancja, tuframancja, metroskopia, brontoskopia…"
         },
         "32003": {
@@ -2003,7 +2003,7 @@
         },
         "32007": {
             "Name": "Shilard",
-            "Info": "Rozmieszczenie, Rozejm: Dobierz po karcie z obu talii. Zatrzymaj jedną z nich, a drugą oddaj swojemu przeciwnikowi.",
+            "Info": "Rozmieszczenie, Rozejm: Jeśli w obu taliach są karty, dobierz po karcie z każdej. Zatrzymaj jedną z nich, a drugą oddaj przeciwnikowi.",
             "Flavor": "Dyplomata to człowiek, który używa znacznie więcej słów niż potrzeba, aby wyrazić znacznie mniej niż wie."
         },
         "32008": {
@@ -2043,7 +2043,7 @@
         },
         "32015": {
             "Name": "Zabójstwo",
-            "Info": "Zadaj wrogiej jednostce 8 pkt obrażeń, a następnie zadaj wrogiej jednostce 8 pkt obrażeń.",
+            "Info": "Zadaj wrogiej jednostce 8 pkt obrażeń z pominięciem pancerza. Następnie zadaj wrogiej jednostce 8 pkt obrażeń z pominięciem pancerza.",
             "Flavor": "Ufni ludzie to w Nilfgaardzie gatunek zagrożony wyginięciem."
         },
         "33001": {
@@ -2068,12 +2068,12 @@
         },
         "33005": {
             "Name": "Assire var Anahid",
-            "Info": "Rozmieszczenie: Wtasuj 2 brązowe lub srebrne karty z dowolnego cmentarza do odpowiedniej talii.",
+            "Info": "Rozmieszczenie: Wybierz do 2 brązowych lub srebrnych kart z cmentarzy obu graczy i zwróć je do odpowiednich talii.",
             "Flavor": "Nilfgaardzcy czarodzieje mają do wyboru serwilizm - lub szafot."
         },
         "33006": {
             "Name": "Albrich",
-            "Info": "Rozmieszczenie, Jednorazowa, Rozejm: Obaj gracze dobierają po karcie. Karta przeciwnika zostaje ujawniona.",
+            "Info": "Rozmieszczenie, Rozejm: Obaj gracze dobierają po karcie. Przeciwnik ujawnia dobraną kartę.",
             "Flavor": "Kula ognia? Oczywiście. Co tylko Wasza Cesarska Mość sobie życzy."
         },
         "33007": {
@@ -2148,7 +2148,7 @@
         },
         "33021": {
             "Name": "Jad Wisielców",
-            "Info": "Wybierz jedno: Zadaj 3 pkt obrażeń wrogowi i wszystkim wrogom dzięlacym z nim kategorię lub Zniszcz brązową lub srebrną jednostkę neutralną.",
+            "Info": "Wybierz: Zadaj 2 pkt obrażeń wrogiej jednostce i wszystkim jednostkom o wspólnej z nią kategorii albo zniszcz brązową lub srebrną jednostkę neutralną.",
             "Flavor": "Nie pozostawiam mojego losu przypadkowi, zawsze pokrywam ostrze Jadem Wisielców."
         },
         "33022": {
@@ -2183,7 +2183,7 @@
         },
         "34005": {
             "Name": "Egzekutor Impery",
-            "Info": "Rozmieszczenie: Zadaj wrogowi 2 pkt obrażeń. Za każdego wrogiego szpiega, który pojawi się podczas twojej tury, zadaj wrogowi 2 pkt obrażeń.",
+            "Info": "Rozmieszczenie: Zadaj wrogowi 2 pkt obrażeń. Na koniec swojej tury zadaj wrogowi 2 pkt obrażeń za każdego wrogiego Szpiega, który pojawił się podczas tej tury.",
             "Flavor": "Członkowie fanatycznej gwardii cesarskiej walczą do ostatniego."
         },
         "34006": {
@@ -2233,7 +2233,7 @@
         },
         "34015": {
             "Name": "Kusznik Deithwen",
-            "Info": "Rozmieszczenie: Zadaj wrogowi 4 pkt obrażeń. Jeśli jest szpiegiem, zamiast tego zadaj mu 8 pkt obrażeń.",
+            "Info": "Rozmieszczenie: Zadaj wrogowi 3 pkt obrażeń. Jeśli jest Szpiegiem, zamiast tego zadaj mu 6 pkt obrażeń.",
             "Flavor": "Zawsze celuję w kolano."
         },
         "34016": {
@@ -2248,7 +2248,7 @@
         },
         "34018": {
             "Name": "Saper",
-            "Info": "Rozmieszczenie: Przełącz status wytrzymałości sojusznika. Załoga.",
+            "Info": "Rozmieszczenie: Daj sojusznikowi Wytrzymałość. Załoga.",
             "Flavor": "Nie można twierdzić, że cywilizacja się nie rozwija. Wszak w każdej nowej wojnie zabijają ludzi w ulepszony sposób."
         },
         "34019": {
@@ -2333,12 +2333,12 @@
         },
         "35002": {
             "Name": "Krowie Truchło",
-            "Info": "Szpieg. Po 2 turach na koniec tury zniszcz wszystkie inne najsłabsze jednostki w rzędzie tej jednostki i ją wygnaj.",
+            "Info": "Szpieg. Po 2 turach, na koniec swojej tury, zniszcz wszystkie inne najsłabsze jednostki w tym rzędzie i wygnaj tę kartę.",
             "Flavor": "Czy to ptak? Czy to gryf? Nie! To..."
         },
         "41001": {
             "Name": "Król Radowid V",
-            "Info": "Rozmieszczenie: Przełącz zablokowanie 2 jednostek. Jeśli to wrogowie, zadaj im 5 pkt obrażeń. Załoga.",
+            "Info": "Rozmieszczenie: Zmień stan Zablokowania 2 jednostek. Jeśli są wrogami, zadaj im po 4 pkt obrażeń. Załoga.",
             "Flavor": "„Mówią, że to gra królów. Te szachy uczą strategicznego myślenia. Co za stek bzdur! Obie strony mają identyczne figury, zasady pozostają niezmiennie takie same. Jak ma to odzwierciedlać prawdziwe życie?”"
         },
         "41002": {
@@ -2353,7 +2353,7 @@
         },
         "41004": {
             "Name": "Król Henselt",
-            "Info": "Rozmieszczenie: Wybierz brązową Maszynę lub sojusznika z Kaedwen i zagraj wszystkie jego egzemplarze ze swojej talii. Załoga.",
+            "Info": "Rozmieszczenie: Wybierz sojuszniczą brązową Maszynę lub brązową jednostkę z Kaedwen i zagraj wszystkie egzemplarze tej jednostki ze swojej talii. Załoga.",
             "Flavor": "Jeśli zadzierasz z jednorożcem, lepiej uważaj na róg."
         },
         "42001": {
@@ -2393,7 +2393,7 @@
         },
         "42008": {
             "Name": "Sigismund Dijkstra",
-            "Info": "Szpieg. Rozmieszczenie: Zagraj 2 karty ze szczytu swojej talii.",
+            "Info": "Szpieg. Rozmieszczenie: Zagraj 2 losowe karty ze swojej talii.",
             "Flavor": "Szach-mat… Wasza Wysokość."
         },
         "42009": {
@@ -2408,7 +2408,7 @@
         },
         "42011": {
             "Name": "Priscilla",
-            "Info": "Rozmieszczenie: Wzmocnij 7 losowych sojuszników o 3.",
+            "Info": "Rozmieszczenie: Wzmocnij 5 losowych sojuszników o 3.",
             "Flavor": "Wyobraź sobie, że Jaskier zmienił płeć i będziesz miał pełny obraz."
         },
         "42012": {
@@ -2438,7 +2438,7 @@
         },
         "43004": {
             "Name": "Ronvid z Małego Łęgu",
-            "Info": "Na koniec tury wskrześ tę kartę w losowym rzędzie z siłą 1. Załoga.",
+            "Info": "Na koniec tury wskrześ tę kartę w losowym rzędzie i ustaw jej siłę bazową na 1. Załoga.",
             "Flavor": "Wieść niesie, że po dziś dzień próbuje dopełnić ślubów złożonych pannie Jagódce."
         },
         "43005": {
@@ -2453,7 +2453,7 @@
         },
         "43007": {
             "Name": "Duma Foltesta",
-            "Info": "Rozmieszczenie: Zadaj wrogowi 3 pkt obrażeń i przenieś go rząd wyżej. Obsadzenie: Powtórz tę umiejętność.",
+            "Info": "Rozmieszczenie: Zadaj wrogowi 2 pkt obrażeń i przenieś go rząd wyżej. Obsadzenie: Powtórz tę umiejętność.",
             "Flavor": "Król Foltest zwykł mawiać, że efektywność jest ważniejsza niźli rozmiar."
         },
         "43008": {
@@ -2463,7 +2463,7 @@
         },
         "43009": {
             "Name": "Odrin",
-            "Info": "Na początku tury przenieś tę jednostkę do losowego rzędu i wzmocnij wszystkich innych sojuszników w tym rzędzie o 1.\nZemsta: Wzmocnij wszystkich sojuszników w tym rzędzie o 1.",
+            "Info": "Na początku każdej tury przenieś tę jednostkę do losowego rzędu i wzmocnij wszystkich sojuszników w tym rzędzie o 1.\nZemsta: Wzmocnij wszystkich sojuszników w tym rzędzie o 1.",
             "Flavor": "Picie bez Odrina jest jak kajakowanie bez wioseł."
         },
         "43010": {
@@ -2498,7 +2498,7 @@
         },
         "43016": {
             "Name": "Książę Stennis",
-            "Info": "Rozmieszczenie: Zagraj ze szczytu swojej talii brązową lub srebrną jednostkę niebędącą szpiegiem i daj jej 5 pkt pancerza. 3 pkt pancerza.",
+            "Info": "Rozmieszczenie: Zagraj losową brązową lub srebrną jednostkę bez statusu Szpiega ze swojej talii i daj jej 5 pkt pancerza. 3 pkt pancerza.",
             "Flavor": "Od razu było widać, że to kawał sukinsyna. Kto nosi złotą zbroję?!"
         },
         "43017": {
@@ -2563,7 +2563,7 @@
         },
         "44008": {
             "Name": "Wzmocniony Trebusz",
-            "Info": "Zadaj 1 pkt obrażeń losowemu wrogowi na koniec tury.",
+            "Info": "Na koniec tury zadaj 1 pkt obrażeń losowemu wrogowi. Obsadzenie: Zwiększ obrażenia o 1.",
             "Flavor": "Czujesz to? Ziemia drży, gdy „Gruba Berta” wystrzeliwuje pocisk."
         },
         "44009": {
@@ -2608,7 +2608,7 @@
         },
         "44017": {
             "Name": "Balista",
-            "Info": "Rozmieszczenie: Zadaj 1 pkt obrażeń wybranemu wrogowi oraz 4 innym losowym wrogom o tej samej sile. Obsadzenie: Powtórz tę umiejętność.",
+            "Info": "Rozmieszczenie: Zadaj 1 pkt obrażeń wybranemu wrogowi i maksymalnie 4 innym wrogom o tej samej sile. Obsadzenie: Powtórz tę umiejętność.",
             "Flavor": "Zwykle dajemy im jakieś dźwięczne kobiece imiona. Jak Helga."
         },
         "44018": {
@@ -2643,7 +2643,7 @@
         },
         "44024": {
             "Name": "Kaedweński Upiór",
-            "Info": "Jednorazowa.\nGdy zagrasz następne Zaklęcie lub Przedmiot, stwórz standardowy egzemplarz tej jednostki z Fatum w jej rzędzie. 1 pkt pancerza.",
+            "Info": "Gdy zagrasz następne Zaklęcie lub Przedmiot, stwórz standardowy egzemplarz tej jednostki z Fatum w jej rzędzie. 1 pkt pancerza.",
             "Flavor": "Skazany na powtarzanie tego samego dnia znów i znów od nowa, zupełnie jak pracownicy banku Cianfanellich."
         },
         "44025": {
@@ -2663,7 +2663,7 @@
         },
         "44028": {
             "Name": "Zwiadowcy Niebieskich Pasów",
-            "Info": "Rozmieszczenie: Wzmocnij o 1 wszystkich sojuszników z Temerii i wszystkie jednostki z Temerii w ręce i talii, które nie są szpiegami, o sile równej sile tej jednostki. Załoga.",
+            "Info": "Rozmieszczenie: Wzmocnij o 1 pozostałe sojusznicze jednostki Temerii na polu bitwy oraz wszystkie jednostki Temerii w swojej ręce i talii, które mają taką samą siłę jak ta jednostka i nie są Szpiegami. Załoga.",
             "Flavor": "Niebieskie Pasy i Scoia'tael mają ze sobą coś wspólnego - jednych i drugich napędza nienawiść."
         },
         "44029": {
@@ -2688,12 +2688,12 @@
         },
         "44033": {
             "Name": "Kołowrót",
-            "Info": "Choose one: Resurrect a Bronze Machine and give it Doomed; or Boost all allied Machines by 3.",
+            "Info": "Wybierz: Wskrześ brązową Maszynę i daj jej Fatum albo wzmocnij wszystkie sojusznicze Maszyny o 3.",
             "Flavor": "Co tu dużo gadać, to po prostu kołowrót."
         },
         "44034": {
             "Name": "Krwawy Korbacz",
-            "Info": "Deal 5 damage and Spawn a Specter.",
+            "Info": "Zadaj 5 pkt obrażeń i stwórz Upiora.",
             "Flavor": "Niektóre rodzaje oręża zostały zakazane w Królestwach Północy, tak straszne były rany zadane przy ich pomocy."
         },
         "45001": {
@@ -2743,7 +2743,7 @@
         },
         "52003": {
             "Name": "Xavier Moran",
-            "Info": "Boost self by the highest base power of a Dwarf unit played this round.",
+            "Info": "Wzmocnij tę jednostkę o najwyższą siłę bazową wśród Krasnoludów zagranych w tej rundzie.",
             "Flavor": "No, co jest? Śmierdzi ci sarnina, królewiczu?"
         },
         "52004": {
@@ -2763,7 +2763,7 @@
         },
         "52007": {
             "Name": "Iorweth",
-            "Info": "Rozmieszczenie: Zadaj wrogowi 8 pkt obrażeń. Jeśli został zniszczony, wzmocnij wszystkie niebędącą szpiegiem Elfy w swojej ręce o 1.",
+            "Info": "Rozmieszczenie: Zadaj wrogowi 8 pkt obrażeń. Jeśli go zniszczysz, wzmocnij wszystkie Elfy w swojej ręce o 1.",
             "Flavor": "Żebrak czy król, co za różnica? Ot, jednego dh'oine mniej."
         },
         "52008": {
@@ -2773,7 +2773,7 @@
         },
         "52009": {
             "Name": "Morenn Córa Puszczy",
-            "Info": "Zasadzka: Kiedy twój przeciwnik zagra brązową lub srebrną kartę specjalną, anuluj jej umiejętność.",
+            "Info": "Zasadzka: Gdy przeciwnik zagra następną kartę specjalną, odkryj tę jednostkę i anuluj zdolność zagranej karty.",
             "Flavor": "Kocham Brokilon bardziej niż swoje życie, jest jak matka, która dba o swoje dzieci. Dlatego będę jej broniła do ostatniego tchu."
         },
         "52010": {
@@ -2823,22 +2823,22 @@
         },
         "53006": {
             "Name": "Morenn",
-            "Info": "Zasadzka: Gdy jednostka zostanie zagrana po stronie przeciwnika zadaj jej 7 pkt obrażeń.",
+            "Info": "Zasadzka: Gdy którykolwiek z graczy zagra z ręki jednostkę po stronie przeciwnika, odkryj tę kartę i zadaj tamtej jednostce 7 pkt obrażeń. Jeśli ją zniszczysz, wygnaj ją.",
             "Flavor": "Córka pani Eithné odziedziczyła po niej nieziemską urodę oraz dziką nienawiść do wszystkiego, co ludzkie."
         },
         "53007": {
             "Name": "Yarpen Zigrin",
-            "Info": "Za każdym razem, gdy pojawi się sojuszniczy krasnolud, wzmocnij siebie o 1.\nWytrzymałość.",
+            "Info": "Wytrzymałość. Za każdym razem, gdy zagrasz sojuszniczego Krasnoluda, wzmocnij tę jednostkę o 1.",
             "Flavor": "O smoku Ocviście z Kwarcowej Góry słyszałeś? Wiedz, że właśnie Yarpen Zigrin i jego krasnoludy załatwiły Ocvista."
         },
         "53008": {
             "Name": "Malena",
-            "Info": "Zasadzka: Po upływie 2 tur, na początku tury rzuć urok na najsilniejszą brązową lub srebrną jednostkę wroga o sile 5 lub mniejszej.",
+            "Info": "Zasadzka: Po 2 turach, na początku tury, odkryj tę jednostkę i rzuć urok na najsilniejszą spośród brązowych lub srebrnych wrogich jednostek o sile 5 lub mniejszej.",
             "Flavor": "Nienawidzę was, dh'oine. Wszyscy jesteście tacy sami."
         },
         "53009": {
             "Name": "Aelirenn",
-            "Info": "Gdy na koniec dowolnej tury na polu bitwy jest 5 sojuszniczych Elfów, wezwij tę jednostkę do losowego rzędu.",
+            "Info": "Gdy na koniec tury na polu bitwy jest co najmniej 5 sojuszniczych Elfów, wezwij tę jednostkę.",
             "Flavor": "Lepiej umrzeć stojąc niż żyć na kolanach."
         },
         "53010": {
@@ -2863,7 +2863,7 @@
         },
         "53014": {
             "Name": "Milaen",
-            "Info": "Rozmieszczenie: Zadaj 6 pkt obrażeń jednostkom przy krawędzi rzędu.",
+            "Info": "Rozmieszczenie: Wybierz rząd i zadaj po 6 pkt obrażeń jednostkom na jego lewym i prawym krańcu. Zwiększ obrażenia o 1 za każdą zakrytą sojuszniczą jednostkę z Zasadzką.",
             "Flavor": "Stary baron nie miał litości dla kłusowników, na szczęście dla Milaen stary baron był już martwy, a jego ludzie zdesperowani."
         },
         "53015": {
@@ -2953,7 +2953,7 @@
         },
         "54011": {
             "Name": "Havekarskie Wsparcie",
-            "Info": "Rozmieszczenie: Wzmocnij jednostkę w swojej ręce o 4.",
+            "Info": "Rozmieszczenie: Wzmocnij jednostkę w swojej ręce o 3.",
             "Flavor": "Elf, krasnolud, co za różnica - pieniądz nie śmierdzi."
         },
         "54012": {
@@ -2988,7 +2988,7 @@
         },
         "54018": {
             "Name": "Havekarski Medyk",
-            "Info": "Rozmieszczenie: Wzmocnij 2 sojuszników o 3, następnie wylecz ich.",
+            "Info": "Rozmieszczenie: Wzmocnij 2 sojuszników o 3. Rannego sojusznika wzmocnij o 5 zamiast o 3.",
             "Flavor": "Opatrzę was, opatrzę. Ale za odpowiednią opłatą."
         },
         "54019": {
@@ -3088,7 +3088,7 @@
         },
         "62001": {
             "Name": "Olaf",
-            "Info": "Rozmieszczenie: Zadaj 12 pkt obrażeń tej jednostce. Zmniejsz zadane jej obrażenia o 2 za każdą Bestię zagraną przez ciebie podczas tej gry.",
+            "Info": "Rozmieszczenie: Zadaj tej jednostce 10 pkt obrażeń. Zmniejsz te obrażenia o 2 za każdą Bestię zagraną przez ciebie w tej grze.",
             "Flavor": "Dziesięciokrotny zdobywca zaszczytnego tytułu czempiona areny na An Skellig."
         },
         "62002": {
@@ -3098,7 +3098,7 @@
         },
         "62003": {
             "Name": "Vabjorn",
-            "Info": "Rozmieszczenie: Wybierz wroga. Jeżeli jest zraniony, zniszcz go. W przeciwnym wypadku zadawaj mu 2 pkt obrażeń dopóki nie będzie zraniony i zadaj sobie obrażenia równe połowie siły tej jednostki",
+            "Info": "Rozmieszczenie: Zadaj jednostce 2 pkt obrażeń. Jeśli po tym cel jest ranny, zniszcz go.",
             "Flavor": "Krew dla Svalbloda! Czaszki na jego tron!"
         },
         "62004": {
@@ -3123,12 +3123,12 @@
         },
         "62008": {
             "Name": "Lugos Szalony",
-            "Info": "Rozmieszczenie: Odrzuć brązową lub srebrną jednostkę ze swojej talii, a następnie zadaj wrogowi tyle pkt obrażeń, ile wynosi jej siła bazowa.",
+            "Info": "Rozmieszczenie: Odrzuć brązową jednostkę ze swojej talii i zadaj wrogowi obrażenia równe jej sile bazowej.",
             "Flavor": "WAAAAAAAAAAGH!!!!"
         },
         "62009": {
             "Name": "Ulfhedinn",
-            "Info": "Rozmieszczenie: Zadaj 1 pkt obrażeń wszystkim wrogom. Jeśli byli ranni, zamiast tego zadaj im 3 pkt obrażeń.",
+            "Info": "Rozmieszczenie: Zadaj wszystkim wrogom po 1 pkt obrażeń. Rannym wrogom zadaj zamiast tego po 2 pkt obrażeń.",
             "Flavor": "Wilkołak? O nie, nie... To coś dużo, dużo gorszego."
         },
         "62010": {
@@ -3153,7 +3153,7 @@
         },
         "63001": {
             "Name": "Jutta Dimun",
-            "Info": "Rozmieszczenie: Zadaj 1 pkt obrażeń tej jednostce.",
+            "Info": "Rozmieszczenie: Zadaj wybranej jednostce i tej jednostce po 1 pkt obrażeń.",
             "Flavor": "Przez niektórych nazywana „Żelazną Dziewicą”."
         },
         "63002": {
@@ -3188,7 +3188,7 @@
         },
         "63008": {
             "Name": "Olbrzymi Dzik",
-            "Info": "Rozmieszczenie: Zniszcz losowego sojusznika, z wyłączeniem tej jednostki, a następnie wzmocnij ją o 10.",
+            "Info": "Rozmieszczenie: Zniszcz losowego sojusznika. Jeśli ta karta była jedyną kartą w twojej ręce, zamiast tego zniszcz losowego sojusznika z tego rzędu. Następnie wzmocnij tę jednostkę o 10.",
             "Flavor": "Gdy chłop zobaczy w lesie dzika, wnet na drzewo szybko zmyka. Chyba, że jest ze Skellige."
         },
         "63009": {
@@ -3203,7 +3203,7 @@
         },
         "63011": {
             "Name": "Holger Czarna Ręka",
-            "Info": "Rozmieszczenie: Zadaj 7 pkt obrażeń. Jeśli jednostka została zniszczona, ulepsz najsilniejszą jednostkę na swoim cmentarzu o 3.",
+            "Info": "Rozmieszczenie: Zadaj 6 pkt obrażeń. Jeśli zniszczysz cel, ulepsz najsilniejszą jednostkę na swoim cmentarzu o 3.",
             "Flavor": "A co tu kryć? Faroe to skała porośnięta sosnami, ale nam więcej nie trzeba."
         },
         "63012": {
@@ -3273,7 +3273,7 @@
         },
         "64005": {
             "Name": "Berserker Maruder",
-            "Info": "Rozmieszczenie: Wzmocnij te jednostkę o 1 za każdego rannego sojusznika, następnie wzmocnij ją o 1 za każdego przeklętego sojusznika.",
+            "Info": "Rozmieszczenie: Wzmocnij tę jednostkę o 1 za każdego sojusznika, który jest ranny lub Przeklęty.",
             "Flavor": "Złoto go nie interesuje. Tylko krew."
         },
         "64006": {
@@ -3308,7 +3308,7 @@
         },
         "64012": {
             "Name": "Harcownicy Tuirseach",
-            "Info": "Za każdym razem, gdy ta jednostka zostanie wskrzeszona, ulepsz ją o 4.",
+            "Info": "Za każdym razem, gdy ta jednostka zostanie wskrzeszona, ulepsz ją o 3.",
             "Flavor": "Dla przyjaciół mamy serce, a dla wrogów topór. Pamiętaj o tym."
         },
         "64013": {
@@ -3348,7 +3348,7 @@
         },
         "64020": {
             "Name": "Skelligijski Maruder",
-            "Info": "Rozmieszczenie: Zadaj 4 pkt obrażeń. Jeśli karta ta została wskrzeszona, zamiast tego zadaj 6 pkt obrażeń.",
+            "Info": "Rozmieszczenie: Zadaj 4 pkt obrażeń. Jeśli ta jednostka została wskrzeszona, zamiast tego zadaj obrażenia równe jej sile bazowej.",
             "Flavor": "Oszalałeś? Chcesz płynąć na Skellige? Ich wojownicy rozszarpią cię na strzępy!"
         },
         "64021": {
@@ -3378,7 +3378,7 @@
         },
         "64026": {
             "Name": "Tarczowniczka",
-            "Info": "Rozmieszczenie: Zadaj 2 pkt obrażeń. Jeżeli cel był już ranny, zagraj inny egzemplarz tej karty z talii",
+            "Info": "Rozmieszczenie: Wezwij wszystkie egzemplarze tej jednostki.",
             "Flavor": "Rozbiją się o nasze tarcze, jak morze o brzeg."
         },
         "64027": {
@@ -3433,12 +3433,12 @@
         },
         "65003": {
             "Name": "Władca Undvik",
-            "Info": "Szpieg.\nZemsta: Wzmocnij wrogich Hjalmarów o 14 i daj im odporność.",
+            "Info": "Zemsta: Wzmocnij Hjalmara o 10.",
             "Flavor": ""
         },
         "65004": {
             "Name": "Widmowy Wieloryb",
-            "Info": "Szpieg. \nPrzenieś do losowego rzędu i zadaj 1 pkt obrażeń wszystkim innym jednostkom w tym rzędzie na koniec tury.\nZemsta: Zadaj 1 pkt obrażeń wszystkim jednostką w tym rzędzie.",
+            "Info": "Szpieg. Na koniec tury przenieś tę jednostkę do losowego rzędu i zadaj wszystkim pozostałym jednostkom w tym rzędzie po 1 pkt obrażeń.\nZemsta: Powtórz tę zdolność.",
             "Flavor": "„E, za duży jak na finwala. To płetwal” „Płetwal? Z takim krótkim pyskiem? Chyba ci odbiło po tych ziołach!”."
         },
         "65005": {
@@ -3468,12 +3468,12 @@
         },
         "70003": {
             "Name": "Hammond",
-            "Info": "Rozmieszczenie, Wyberz: Stwórz Skelligijską brązową maszynę; lub wzmocnij wszystkie przyjazne maszyny na planszy o 2. Jednostki w tym rzędzie nie otrzymują obrażeń od zagrożeń.",
+            "Info": "Jednostki w tym rzędzie nie otrzymują obrażeń od Zagrożeń. Rozmieszczenie: Stwórz brązową Maszynę ze Skellige albo ulepsz wszystkie sojusznicze Maszyny o 2.",
             "Flavor": "Bydlak waży tyle, co cielę wieloryba. I tyle samo żre."
         },
         "70004": {
             "Name": "Glynnis Aep Loernach",
-            "Info": "Na koniec rundy jeśli ta karta znajduje się na szczycie lub spodzie talii, wezwij ją do losowego rzędu.",
+            "Info": "Na koniec swojej tury, jeśli ta karta znajduje się na szczycie lub spodzie twojej talii, wezwij ją do losowego rzędu.",
             "Flavor": "Każdego żołnierza kochała jak syna. Po każdym płakała."
         },
         "70005": {
@@ -3498,12 +3498,12 @@
         },
         "70009": {
             "Name": "Fleder",
-            "Info": "Rozmieszczenie: Wezwij jedną kopię tej karty do tego rzędu. Za każdym razem gdy brązowy lub srebrny wróg staje się ranny, wzmocnij się o 1.",
+            "Info": "Rozmieszczenie: Wezwij egzemplarz tej jednostki ze swojej talii do tego rzędu. Za każdym razem, gdy brązowy lub srebrny wróg staje się ranny, wzmocnij się o 1.",
             "Flavor": "Dzieci nocy przybywają do nas jako kara od bogów! Obraziliśmy ich tolerując magików i nieludzi wśród nas! Nawróćcie się, nim będzie za późno..."
         },
         "70010": {
             "Name": "Protofleder",
-            "Info": "Rozmieszczenie: Umieść Fledera na szczycie twojej tali. Za każdym razem gdy brązowy lub srebrny wróg staje się ranny, wzmocnij się o 2.",
+            "Info": "Rozmieszczenie: Stwórz Fledera i umieść go na szczycie swojej talii. Za każdym razem, gdy brązowy lub srebrny wróg staje się ranny, wzmocnij się o 2.",
             "Flavor": "Występują tylko w jednym miejscu na Kontynencie. I całe szczęście."
         },
         "70011": {
@@ -3528,7 +3528,7 @@
         },
         "70015": {
             "Name": "Obrończyni Brokilonu",
-            "Info": "At the end of each turn, if there are exactly 4 enemies on the opposing row, damage each of them by 1.",
+            "Info": "Na koniec każdej tury, jeśli w przeciwległym rzędzie jest dokładnie 4 wrogów, zadaj każdemu z nich po 1 pkt obrażeń.",
             "Flavor": "Tam gdzie są wasze pola i miasta, wciąż jest Brokilon. Odzyskamy coście zagrabili puszczy."
         },
         "70016": {
@@ -3563,17 +3563,17 @@
         },
         "70023": {
             "Name": "Kikimora Wojownik",
-            "Info": "Rozmieszczenie: Pochnoń inną brązową kartę w twojej talii o sile nie większej niż siła tej jednostki i wzmocnij się o jej siłę.",
+            "Info": "Rozmieszczenie: Pochłoń ze swojej talii brązową jednostkę o innej nazwie i sile nie większej od siły tej jednostki. Wzmocnij się o jej siłę bazową.",
             "Flavor": "Jej ugryzienia nie są jadowite... Ale kurewsko bolesne."
         },
         "70024": {
             "Name": "Nieśmiertelny",
-            "Info": "Gdy sąsiednia przeklęta jednostka zostanie zniszczona stwórz Upiora w tym rzędzie.",
+            "Info": "Gdy sąsiednia Przeklęta jednostka zostanie zniszczona, stwórz Upiora na prawym krańcu tego rzędu.",
             "Flavor": "Gdzie jeden padnie, tam zaraz drugi stanie."
         },
         "70025": {
             "Name": "Syanna",
-            "Info": "Co 2 tury, na koniec tury, zadaj obrażenia równe obrażeniom odniesionym przez tę jednostkę.",
+            "Info": "Na początku co drugiej tury zadaj obrażenia równe obrażeniom odniesionym przez tę jednostkę.",
             "Flavor": "Wasza książęca mość... Księżniczka została dotknięta przekleństwem Czarnego Słońca. Obawiam się, że nie ma dla niej nadziei..."
         },
         "70026": {
@@ -3598,7 +3598,7 @@
         },
         "70038": {
             "Name": "Siegwald",
-            "Info": "Na koniec swojej tury wskrześ tę jednostkę. Co drugie wskrzeszenie wzmocnij ją o 1.",
+            "Info": "Na koniec każdej tury wskrześ tę jednostkę. Co drugie wskrzeszenie ulepsz ją o 1.",
             "Flavor": "Vildkaarl, który dożywa starości, cieszy się ogromnym szacunkiem reszty stada. Tak, jak Sigvald."
         },
         "70039": {
@@ -3643,7 +3643,7 @@
         },
         "70050": {
             "Name": "Szaleńcza szarża",
-            "Info": "Wybierz sojusznika z pancerzem i wroga z którym stoczy pojedynek.",
+            "Info": "Spraw, by ranny lub osłonięty pancerzem sojusznik stoczył pojedynek z wrogiem.",
             "Flavor": "Rozpędzonego konia kawalerysjkiego nie da się zatrzymać. Jeśli więc rzeczy idą nie po myśli, jedyne, co można zrobić, to opuścić kopię, zamknąć oczy i polecić się bogom."
         },
         "70054": {
@@ -3663,7 +3663,7 @@
         },
         "70062": {
             "Name": "Ożywiona Zbroja",
-            "Info": "Wszystkie sojusznicze jednostki w tym rzędzie otrzymują połowę obrażeń.",
+            "Info": "Jednostki w tym rzędzie otrzymują połowę obrażeń.",
             "Flavor": "Owszem, kosztowna. Ale biorąc pod uwagę oszczędności na wikcie i opierunku, inwestycja zwróci się jeszcze w tym stuleciu!"
         },
         "70070": {
@@ -3693,7 +3693,7 @@
         },
         "70078": {
             "Name": "Potępienie",
-            "Info": "Summon the 2 highest Bronze units from your deck to the same row, change their Lock status, and give them their initial Armor.",
+            "Info": "Wezwij 2 najsilniejsze brązowe jednostki ze swojej talii do tego samego rzędu, zmień ich stan Zablokowania i daj im ich początkowy pancerz.",
             "Flavor": "Przez te wszystkie stosy w Novigradzie nie da się oddychać!"
         },
         "70079": {
@@ -3723,7 +3723,7 @@
         },
         "70084": {
             "Name": "Olgierd Nieśmiertelny",
-            "Info": "Zemsta: Na koniec tury Wskrześ tę jednostkę w losowym rzędzie.",
+            "Info": "Zemsta: Wskrześ tę jednostkę w miejscu, w którym została zniszczona.",
             "Flavor": "Wszystkie moje marzenia się spełniły. Niestety."
         },
         "70085": {
@@ -3738,32 +3738,32 @@
         },
         "70088": {
             "Name": "Bagienny błędny ognik",
-            "Info": "Rozmieszczenie: Przenieś wszystkie mglaki z cmentarza na spód swojej talii i stwórz Gęstą mgłę w przeciwległym rzędzie. ",
+            "Info": "Rozmieszczenie: Przenieś wszystkie Mglaki ze swojego cmentarza na spód swojej talii i rzuć Gęstą Mgłę na wrogi rząd. Gdy w twojej turze po stronie przeciwnika pojawi się Ulewny Deszcz, powtórz tę zdolność.",
             "Flavor": "Przypominają zwykłe świetliki, lecz w rzeczywistości te małe lśniące cholerstwa zaprowadzą cię do pewnej zguby."
         },
         "70089": {
             "Name": "Artis",
-            "Info": "Rozmieszczenie: Zadaj 7 pkt obrażeń wrogowi. Jeśli cel zostanie zniszczony, stwórz Ofiarowanie Kultysty w przeciwnym rzędzie.",
+            "Info": "Rozmieszczenie: Zadaj sojusznikowi 9 pkt obrażeń. Stwórz Bękarta Svalbloda o sile równej sile utraconej przez tego sojusznika i daj mu Fatum.",
             "Flavor": "Nie wszystkich kapłanów Svalbloda udało się przegnać. Niestety."
         },
         "70090": {
-            "Name": "Ofiarowanie Kultysty",
-            "Info": "Po dwóch turach na początku tury wygnaj tę kartę. Zemsta: Wylecz najmocniej ranną jednostkę przeciwnika i wzmocnij ją o 1.",
+            "Name": "Kultysta Svalbloda",
+            "Info": "Za każdym razem, gdy w twojej turze jednostka zostanie przemieniona w inną jednostkę, Kultysta Svalbloda tworzy po swojej lewej stronie własny egzemplarz z Fatum, po czym otrzymuje 4 pkt obrażeń.",
             "Flavor": "Oni... Składali o-ofiary z l-ludzi, kapitanie. M-musimy stąd uciekać!"
         },
         "70091": {
             "Name": "Magiczna Lampa",
-            "Info": "Na początku gry wtasuj 3 Ostatnie Życzenia do twojej tali i odrzuć tę kartę. Kiedy ta karta jest na cmentarzu, Ostatnie życzenie widzi dodatkową kartę.",
+            "Info": "Na początku gry umieść tę kartę na swoim cmentarzu, a następnie dodaj 3 Ostatnie Życzenia do swojej talii. Gdy ta karta jest na twoim cmentarzu, Ostatnie Życzenie pozwala obejrzeć o jedną kartę więcej.",
             "Flavor": "Lekko zaśniedziała. Wystarczy potrzeć, a odzyska dawny blask."
         },
         "70092": {
             "Name": "Zawiadiaka Svalbloda",
-            "Info": "Rozmieszczenie: Zadaj wrogowi obrażenia równe dwukrotności Ulewnych Deszczy na planszy. Następnie uzyskaj pancerz równy liczbie Ulewnych Deszczy.",
+            "Info": "Rozmieszczenie: Zadaj wrogowi obrażenia równe dwukrotności liczby Zagrożeń na polu bitwy. Wzmocnij się o utraconą przez niego siłę.",
             "Flavor": "Na Skellige nie ma miejsca dla morderców i zwyrodnialców... Ich zbrodnie może zmazać jedynie ich własna krew."
         },
         "70093": {
             "Name": "Sztorm",
-            "Info": "Wybierz 4 rzędy. Stwórz w nich Ulewny Deszcz. Jeżeli na rzędzie był już Ulewny Deszcz lub Gęsta Mgła Stwórz zamiast tego Skeligijski Sztorm.",
+            "Info": "Wybierz 4 rzędy i rzuć na nie Ulewny Deszcz. Na każdy rząd, w którym już pada Ulewny Deszcz, rzuć zamiast niego Skelligijski Sztorm.",
             "Flavor": "Dziesięć w skali Bekkera."
         },
         "70094": {
@@ -3773,12 +3773,12 @@
         },
         "70095": {
             "Name": "Lyrijski kusznik",
-            "Info": "Damage a unit with lower power than self by the difference, or destroy all Armor on a unit with at least as much power as self.",
+            "Info": "Zadaj słabszej jednostce obrażenia równe różnicy sił albo zniszcz cały pancerz jednostki o sile równej sile tej jednostki lub większej.",
             "Flavor": "Trafię w jabłko ze stu kroków! Może nie za pierwszym razem... Ale w końcu na pewno!"
         },
         "70096": {
             "Name": "Okręt wojenny Tuirseach",
-            "Info": "Na koniec tury zadaj 2 pkt obrażeń, losowej niezranionej jednostce.",
+            "Info": "Na koniec tury zadaj 2 pkt obrażeń losowej innej jednostce, która nie jest ranna.",
             "Flavor": "Chłostana zimnymi wiatrami skalista skelligijska ziemia rodzi tylko pokrzywy i mech. Ale wyspiarze wiedzą, że po drugiej stronie morza rozciągają się żyzne krainy…"
         },
         "70097": {
@@ -3808,7 +3808,7 @@
         },
         "70102": {
             "Name": "Detlaff Krwawa Klątwa",
-            "Info": "Rozmieszczenie: Wygnaj 3 brązowe bestie lub wampiry z Twojego cmentarza, następnie Wybierz: Stwórz Pełnie we wszystkich Twoich rzędach, lub Stwórz Krwawe księżyce we wszystkich rzędach przeciwnika.",
+            "Info": "Rozmieszczenie: Wygnaj 3 Wampiry lub Bestie ze swojego cmentarza. Następnie rzuć Pełnię na wszystkie 3 swoje rzędy albo Krwawy Księżyc na wszystkie 3 rzędy przeciwnika.",
             "Flavor": "On nie kochał jak człowiek, tylko jak zwierzę. Na zabój, bezwarunkowo. Dziko."
         },
         "70103": {
@@ -3828,12 +3828,12 @@
         },
         "70106": {
             "Name": "Jaja Endriagi",
-            "Info": "Stwórz po lewej 1 bazową kopię tej karty. Zemsta: Stwórz Larwę endriagi w tym samym rzędzie i wzmocnij każdą Królową endriag w swojej talii o 1. Po 3 turach, na końcu tury, zniszcz się.",
+            "Info": "Stwórz po lewej standardowy egzemplarz tej jednostki. Zemsta: Stwórz Larwę Endriagi w tym rzędzie i ulepsz o 1 każdą Królową Endriag w swojej talii. Po 3 turach, na koniec tury, zniszcz tę jednostkę.",
             "Flavor": "Kiedy się je znajdzie, na wszelki wypadek lepiej puścić z dymem cały las. A potem uciekać, gdzie pieprz rośnie."
         },
         "70107": {
             "Name": "Larwa Endriagi",
-            "Info": "Po 3 rundach na koniec rundy, przemień się w Endriage Wojownika.",
+            "Info": "Po 3 turach, na koniec tury, przemień tę jednostkę w Endriagę Wojownika.",
             "Flavor": "Pulchna, tłuściutka... i krwiożercza."
         },
         "70108": {
@@ -3848,7 +3848,7 @@
         },
         "70110": {
             "Name": "Knickers",
-            "Info": "Na koniec tury jeżeli siła tej jednostki jest większa niż ilość kard w twojej ręce, przyzwij tę jednostkę.",
+            "Info": "Na koniec swojej tury wezwij tę jednostkę, jeśli jej siła jest równa liczbie kart w twojej ręce lub większa.",
             "Flavor": "Hajdawer, nie ruszaj! Nie ruszaj, do cholery!"
         },
         "70111": {
@@ -3858,7 +3858,7 @@
         },
         "70112": {
             "Name": "Pierwotna Dzicz",
-            "Info": "Zadaj 3 pkt obrażeń nie przeklętemu sojusznikowi, następnie zagraj jedną z dwóch brązowych jednostek kultystów z twojej talii. Wzmocnij ją o 1.",
+            "Info": "Zadaj 3 pkt obrażeń sojusznikowi spoza kategorii Kultysta. Następnie zagraj brązową kartę z kategorii Kultysta ze swojej talii i ulepsz ją o 1.",
             "Flavor": "Wyznawcy Svalbloda zwykle nie noszą broni. Nie muszą."
         },
         "70113": {
@@ -3868,17 +3868,17 @@
         },
         "70114": {
             "Name": "Driadzia Łuczniczka",
-            "Info": "Deal 3 damage. During your turn, if this unit or an enemy unit is moved to the ranged row, repeat this ability at turn end.",
+            "Info": "Zadaj 3 pkt obrażeń. Jeśli w twojej turze ta jednostka lub wroga jednostka zostanie przeniesiona do rzędu dystansowego, powtórz tę zdolność na koniec tury.",
             "Flavor": "Nie strzelała po to, by kogokolwiek ostrzec. Bez litości, nawet dla najmłodszych."
         },
         "70115": {
             "Name": "Amnestia",
-            "Info": "Przenieś Brązową lub Srebrną jednostkę do ręki przeciwnika i zmień jej siłę na 1.",
+            "Info": "Zmień stan Zablokowania wrogiej brązowej lub srebrnej jednostki bez statusu Szpiega. Ustaw jej siłę na 1, a następnie zwróć ją do ręki przeciwnika.",
             "Flavor": "Zrobiłeś, co komu? Szczerze mówiąc, już nawet nie pamiętam szczegółów."
         },
         "70116": {
             "Name": "Ogłuszająca Syrena",
-            "Info": "Za każdym razem kiedy Ulewny Desz zostanie zagrany na rząd przeciwnika przyzwij tę jednostkę z cmentarza",
+            "Info": "Na początku gry dodaj 2 Ogłuszające Syreny na spód swojej talii. Za każdym razem, gdy w twojej turze po stronie przeciwnika pojawi się Ulewny Deszcz, wezwij tę jednostkę z cmentarza.",
             "Flavor": "Spokojnie, syreny nigdy nie atakują, kiedy... Aaaa! W nogi!"
         },
         "70117": {
@@ -3903,12 +3903,12 @@
         },
         "70122": {
             "Name": "Driada Piastunka",
-            "Info": "Wzmocnij wszystkie pozostałe driady w tym rzędzie o 1, następnie wzmocnij tymczasowo wybraną jednostkę w ręce o łączną wartość wzmocnienia.",
+            "Info": "Ulepsz wszystkie pozostałe Driady w tym rzędzie o 1. Następnie wzmocnij wybraną jednostkę w swojej ręce o łączną wartość tych ulepszeń.",
             "Flavor": "Przyucza młode driady: pokazuje im, jak robić strzały, kształtować rośliny, podrzynać gardła..."
         },
         "70123": {
             "Name": "Ostatnie przygotowania",
-            "Info": "Wzmocnij Brązowego żołnierza w Twojej ręce o 2, następnie dobierz kartę i zagraj żółnierza którego wzmocniłeś.",
+            "Info": "Zagraj brązowego Żołnierza z ręki i wzmocnij go o 2. Następnie dobierz kartę.",
             "Flavor": "Niejeden rycerz przedwcześnie śmierć spotkał, bo poluzował mu się niedbale związany napierśnik…"
         },
         "70124": {
@@ -3918,7 +3918,7 @@
         },
         "70125": {
             "Name": "Barnaba Beckenbauer",
-            "Info": "Rozmieszczenie: Wzmocnij innego sojusznika o 2. Za każdy Brązowy przedmiot na Twoim cmentarzu powtórz raz.",
+            "Info": "Rozmieszczenie: Wzmocnij innego sojusznika o 2. Powtórz tę zdolność raz za każdy Przedmiot na twoim cmentarzu.",
             "Flavor": "Przyjechał tu z całym kramem wynalazków, łaził po domach, wychwalał je pod niebiosa. I co nam sprzedał? Petardy, co wybuchają w rękach! Płyn na porost brody, od którego włosy stawały w ogniu!"
         },
         "70126": {
@@ -3943,17 +3943,17 @@
         },
         "70130": {
             "Name": "Pluteje",
-            "Info": "Gdy sąsiednia jednostka otrzymuje obrażenia, najpierw odejmij je od Pancerza tej jednostki. Zyskaj 6 Pancerza. Załoga: Powtórz tę zdolność.",
+            "Info": "Gdy sąsiadująca jednostka otrzymuje obrażenia, najpierw odejmij je od pancerza tej jednostki. Zyskaj 6 pkt pancerza. Obsadzenie: Powtórz tę zdolność.",
             "Flavor": "Coś jak nieślubne dziecko tarczy i palisady."
         },
         "70131": {
             "Name": "Hrabia Caldwell",
-            "Info": "Zamień siłę bazową dwóch wrogich jednostek w tym samym rzędzie.",
+            "Info": "Zamień siłę bazową 2 wrogich jednostek.",
             "Flavor": "Wasza Wysokość... Nie godzi się, żeby królowa plebs indagowała..."
         },
         "70132": {
             "Name": "Garkain",
-            "Info": "Deal 1 damage to a random unit on the opposing row 5 times. If the target is wounded, Drain instead.",
+            "Info": "Zadaj 1 pkt obrażeń losowej jednostce w przeciwległym rzędzie. Jeśli cel jest ranny, wykradnij mu zamiast tego 1 pkt siły. Wykonaj tę zdolność łącznie 5 razy.",
             "Flavor": "Krew na suficie, flaki na ścianie... To musiał być garkain."
         },
         "70133": {
@@ -3963,7 +3963,7 @@
         },
         "70134": {
             "Name": "Adeptka Klanu Kruka",
-            "Info": "Stwórz 1 Kruka. Co 2 tury, na końcu tury, jeśli w tym rzędzie jest Kruk, powtórz tę zdolność.",
+            "Info": "Stwórz Wronę. Na koniec co drugiej tury, jeśli w tym rzędzie jest Wrona, powtórz tę zdolność.",
             "Flavor": "Uczeni mężowie twierdzą, że zwierzęta to bezrozumne automatony. Uczeni mężowie pieprzą od rzeczy."
         },
         "70135": {
@@ -3978,7 +3978,7 @@
         },
         "70137": {
             "Name": "Wielki Dąb",
-            "Info": "Rozmieszczenie, Wybierz: Osłab jednostkę o połowe jej podstawowej siły, lub Wskrześ Brązową Driade i wtasuj ją do twojej talii na koniec tury.",
+            "Info": "Rozmieszczenie: Osłab wrogą jednostkę o połowę jej siły bazowej albo wskrześ brązową Driadę i zwróć ją do swojej talii.",
             "Flavor": "Drzewa Brokilonu szumią między sobą o starym dębie, którego serce na wskroś przeżarła nienawiść."
         },
         "70138": {
@@ -3993,7 +3993,7 @@
         },
         "70140": {
             "Name": "Driada opiekunka",
-            "Info": "Rozmieszczenie: Przemień Brązowego lub Srebrnego sojusznika w kopie tej jednostki bez zmieniania siły. Następnie Wzmocnij wszystkich sojuszników z siłą niższa niż siła tej jednostki o 1.",
+            "Info": "Rozmieszczenie: Przemień brązowego lub srebrnego sojusznika w egzemplarz tej jednostki z zachowaniem jego siły bazowej. Następnie wzmocnij o 1 wszystkich sojuszników słabszych od tej jednostki.",
             "Flavor": "To prawda, że rośliny Brokilonu kwitną siedem razy w roku? Ale jak to możliwe?"
         },
         "70141": {
@@ -4008,7 +4008,7 @@
         },
         "70143": {
             "Name": "Rycerz z Cintry",
-            "Info": "Za każdym razem kiedy zagrasz kartę Cintry wzmocnij ją i tę jednostkę o 1.",
+            "Info": "Za każdym razem, gdy zagrasz jednostkę z Cintry, wzmocnij ją i tę jednostkę o 1.",
             "Flavor": "Komu bije dzwon...?"
         },
         "70144": {
@@ -4023,17 +4023,17 @@
         },
         "70146": {
             "Name": "Gael",
-            "Info": "Rzuć Złotą Pianę na przeciwległy rząd wroga, następnie Wykradnij każdej jednostce w tym rzędzie 2. Na początku trzeciej kolejnej swojej tury powtórz tę zdolność.",
+            "Info": "Rzuć Złocistą Pianę na przeciwległy rząd przeciwnika, a następnie wykradnij każdej jednostce w tym rzędzie po 1 pkt siły. Po 2 turach, na początku tury, powtórz tę zdolność.",
             "Flavor": "Nie tylko sroki lubią błyskotki."
         },
         "70147": {
             "Name": "Wąpierz",
-            "Info": "While on your side of the board, in hand or in deck: Boost self by 1 whenever an allied Vampire destroys a unit. Whenever a differently named unit on this row Drains, Drain 1 power from the same target.",
+            "Info": "Gdy ta jednostka znajduje się po twojej stronie pola bitwy, w ręce lub w talii, wzmocnij ją o 1 za każdym razem, gdy sojuszniczy Wampir zniszczy jednostkę. Gdy jednostka o innej nazwie w tym rzędzie Wykrada siłę, wykradnij temu samemu celowi 1 pkt siły.",
             "Flavor": "Jeden jest niegroźny. Tuzin to pewna śmierć."
         },
         "70148": {
             "Name": "Alp",
-            "Info": "Na koniec tury jeśli w przeciwnym rzędzie nie ma silniejszej jednostki, wykradnij 1 pkt losowej jednostce z przeciwnego rzędu.",
+            "Info": "Na koniec każdej tury, jeśli w przeciwległym rzędzie nie ma jednostki silniejszej od tej jednostki, wykradnij 1 pkt siły jednemu z najsilniejszych wrogów w tym rzędzie.",
             "Flavor": "Ludzie w miasteczku cierpieli na nawracające koszmary... Wiedźmin był prawie pewien, że grasował tam Alp."
         },
         "70149": {
@@ -4073,7 +4073,7 @@
         },
         "70156": {
             "Name": "Zabójczy pocisk",
-            "Info": "Zadaj wrogowi 7 pkt obrażeń (ignoruje pancerz). Jeśli jednostka jest wzmocniona zamiast tego zadaj 10 pkt obrażeń.",
+            "Info": "Zadaj wrogowi 7 pkt obrażeń z pominięciem pancerza. Jeśli cel jest wzmocniony, zamiast tego zadaj mu 10 pkt obrażeń z pominięciem pancerza.",
             "Flavor": "Nie ma zbroi nie do przebicia."
         },
         "70157": {
@@ -4088,12 +4088,12 @@
         },
         "70159": {
             "Name": "Krucza Matka",
-            "Info": "Stwórz po 1 Kruku w każdym z pozostałych twoich rzędów. Stwórz tyle Kruków, ile sojuszniczych Kruków zniszczono w tej grze, aż ten rząd będzie pełny.",
+            "Info": "Stwórz po 1 Wronie w każdym ze swoich pozostałych rzędów. Stwórz w tym rzędzie tyle Wron, ile sojuszniczych Wron zniszczono w tej grze, do zapełnienia rzędu.",
             "Flavor": "Niektóre kruki uczą się ludzkich słów. A niektórzy ludzie uczą się języka kruków."
         },
         "70160": {
             "Name": "Vildkaarl",
-            "Info": "Rozmieszczenie: Zadaj sąsiadującym jednostkom 4 pkt obrażeń.",
+            "Info": "Rozmieszczenie: Zadaj sąsiadującym jednostkom po 4 pkt obrażeń. Wzmocnij się o łączną utraconą przez nie siłę.",
             "Flavor": "Uderz! No uderz mnie! Tak, żeby bolało!"
         },
         "70161": {
@@ -4103,7 +4103,7 @@
         },
         "70162": {
             "Name": "Skarabeusz",
-            "Info": "Jeśli ta jednostka jest szpiegiem, przenieś na drugą strone gdy spasujesz.",
+            "Info": "Gdy przeciwnik spasuje, przenieś tę jednostkę do przeciwległego rzędu po drugiej stronie pola bitwy.",
             "Flavor": "W Zerrikanii są symbolem zmartwychwstania. Ale żeby się ponownie narodzić, trzeba najpierw umrzeć."
         },
         "70163": {
@@ -4118,7 +4118,7 @@
         },
         "70165": {
             "Name": "Vivienne de Tabris",
-            "Info": "Rozmieszczenie: Przemień sojusznika w kopie innej złotej jednostki z Twojej talii startowej i wzmocnij ją o 2.",
+            "Info": "Rozmieszczenie: Przemień sojusznika w złotą jednostkę ze swojej talii początkowej inną niż Vivienne de Tabris i wzmocnij go o 2.",
             "Flavor": "Osobliwa dwórka... Ale nie sposób odmówić jej uroku."
         },
         "70166": {
@@ -4148,7 +4148,7 @@
         },
         "70171": {
             "Name": "Pas Olbrzyma",
-            "Info": "Boost an ally by its base Strength. If it is an Ogroid, Strengthen it by 2 first.",
+            "Info": "Wzmocnij sojusznika o jego siłę bazową. Jeśli jest Ogroidem, najpierw ulepsz go o 2.",
             "Flavor": "Wytrzymały skórzany pas, najwyraźniej uszyty dla tytana, a jednak pasuje każdemu, kto go przymierzy. Choć powoduje, że noszący go staje się silny niczym gigant, nie zwiększa jego postury."
         },
         "70172": {
@@ -4158,7 +4158,7 @@
         },
         "70173": {
             "Name": "Zasadzka Czatownika",
-            "Info": "Wybierz sojusznika. Wzmonij go o 5 pkt i przenieś do rzędu poniżej. Wybierz wroga zadaj mu 5 pkt obrażeń i przenieś go do rzędu walki wręcz.",
+            "Info": "Wybierz sojusznika, przenieś go o rząd wyżej i wzmocnij o 5. Wybierz wroga, przenieś go do wrogiego rzędu walki wręcz i zadaj mu 5 pkt obrażeń.",
             "Flavor": "Jedzie, jedzie pan, na koniku hyc, hyc, elf go trafił, bo potrafił, na gościńcu nic, nic."
         },
         "70174": {
@@ -4178,7 +4178,7 @@
         },
         "70177": {
             "Name": "Pan Drapak",
-            "Info": "Boost all Beast units under “Full Moon” by 1. While in your hand or deck, Boost self by 1 whenever a Beast appears on your side of the board.",
+            "Info": "Wzmocnij o 1 wszystkie Bestie pod wpływem Pełni. Gdy ta karta jest w twojej ręce lub talii, wzmocnij ją o 1 za każdym razem, gdy po twojej stronie pola bitwy pojawi się Bestia.",
             "Flavor": "Jeśli cenisz gałki oczne, nie drocz się z nim."
         },
         "70178": {
@@ -4208,12 +4208,12 @@
         },
         "70183": {
             "Name": "Krwawa uczta",
-            "Info": "Choose an allied Vampire and have it Drain 4 power from an enemy unit. If the target survives, Spawn a Plumard to the right.",
+            "Info": "Wybierz sojuszniczego Wampira, który wykradnie wrogiej jednostce 4 pkt siły. Jeśli cel przeżyje, stwórz po prawej Wąpierza.",
             "Flavor": "Wampir potrafi nie jeść nawet trzy lata. Ale kiedy już rusza na łowy... Nie spocznie, dopóki nie opije się krwią."
         },
         "70184": {
             "Name": "Kawaleria Ard Feainn",
-            "Info": "Za każdym razem gdy po dowolnej stronie zagrany zostanie dowódca wzmocnij te jednostkę o 4 za pierwszego i 1 mniej za każdego kolejnego.",
+            "Info": "Jeśli zagrano już Dowódcę, wzmocnij tę jednostkę o 4. Zmniejsz wzmocnienie o 1 za każde wcześniejsze uruchomienie tej zdolności w tej rundzie.",
             "Flavor": "Kiedy Emhyr zapowiadał, że jego kawaleria wdepcze wrogów w błoto, myśleliśmy, że to przenośnia. Byliśmy w błędzie."
         },
         "70185": {
@@ -4233,7 +4233,7 @@
         },
         "70188": {
             "Name": "Bronibor",
-            "Info": "Spawn a Poor Fucking Infantry. Then give every allied Soldier on one row 1 Armor and damage an enemy by the number of Soldiers in that row.",
+            "Info": "Stwórz Biedną Pierdoloną Piechotę. Następnie daj po 1 pkt pancerza wszystkim sojuszniczym Żołnierzom w wybranym rzędzie i zadaj wrogowi obrażenia równe liczbie Żołnierzy w tym rzędzie.",
             "Flavor": "Tutaj, poza tą wioską, której nazwy już zapomniałem, wreszcie pokażesz, ile jesteście warci jako armia."
         },
         "70190": {
@@ -4243,22 +4243,22 @@
         },
         "80001": {
             "Name": "Auberon Król",
-            "Info": "Przywoła białe zimno.",
+            "Info": "Gdy kończy się jeden świat, zaczyna się drugi.",
             "Flavor": "Koniec jednego świata może być początkiem drugiego."
         },
         "80002": {
             "Name": "Auberon Najeźdzca",
-            "Info": "Obudzi dziki gon.",
+            "Info": "Kto się nie podporządkuje, zostanie wygnany!",
             "Flavor": "Jeśli nie poddadzą się naszej woli, zostaną wypędzeni!"
         },
         "80003": {
             "Name": "Auberon Zdobywca",
-            "Info": "Podbije świat.",
+            "Info": "Żyję już ponad sześćset pięćdziesiąt lat. Nic mnie nie zaskoczy.",
             "Flavor": "Gdy ktoś żyje sześćset pięćdziesiąt lat, niewiele jest go w stanie poruszyć."
         },
         "89004": {
             "Name": "Gascon Kondotier",
-            "Info": "Rzuuć urok na najsilniejszego wroga z przeciwnego rzędu. (???)",
+            "Info": "Rzuć urok na najsilniejszą wrogą jednostkę. [Ta jednostka jest odporna na statusy i wzmacnia talię w zależności od wybranej opcji.]",
             "Flavor": "Robię, to co wcześniej, i jeszcze mi za to płacą!"
         },
         "89005": {
@@ -4273,7 +4273,7 @@
         },
         "89007": {
             "Name": "Kondotier nożownik",
-            "Info": "Stwórz kopie tej jednostki z tą samą siłą. Wzmocnij wszystkie kopie tej jednostki na planszy o 1.",
+            "Info": "Stwórz egzemplarz tej jednostki o tej samej sile i daj mu Fatum. Wzmocnij o 1 egzemplarze tej jednostki na polu bitwy.",
             "Flavor": "Broń krótka, ale zasięg daleki."
         },
         "89008": {
@@ -4318,7 +4318,7 @@
         },
         "70192": {
             "Name": "Ignis Fatuus",
-            "Info": "Stwórz w tym rzędzie Przeklętą bazową kopię tej karty. Gdy znajduje się na polu, każda Gęsta mgła po stronie przeciwnika Osłabia zamiast zadawać obrażenia.",
+            "Info": "Stwórz w tym rzędzie standardowy egzemplarz tej jednostki z Fatum. Gęste Mgły po stronie przeciwnika osłabiają jednostki zamiast zadawać im obrażenia.",
             "Flavor": "Podąża za bladym światłem przez mgłę i znika przed świtem."
         },
         "70193": {
@@ -4338,22 +4338,22 @@
         },
         "70196": {
             "Name": "Narada wojenna",
-            "Info": "Zamień 1 kartę i stwórz Nilfgaardzką Bramę. Rozejm: Dodaj Przygotowanie do bitwy do swojej ręki, następnie przeciwnik dobiera i odsłania brązową kartę.",
+            "Info": "Wymień kartę i stwórz Nilfgaardzkie Bramy. Rozejm: Dodaj Ostatnie przygotowania do swojej ręki. Przeciwnik dobiera brązową kartę i ją ujawnia.",
             "Flavor": ""
         },
         "70197": {
             "Name": "Draug: Królestwa Północy",
-            "Info": "Rozmieszczenie: Wskrześ jednostki jako Draugirów o sile 1 do wypełnienia nimi tego rzędu.",
+            "Info": "Rozmieszczenie: Wybierz do 8 jednostek ze swojego cmentarza i wskrześ je w tym rzędzie jako Draugiry o sile 1.",
             "Flavor": "Generał nie pogodził się z przegraną. Zginął, ale walczy dalej."
         },
         "70198": {
             "Name": "Dziewczyna, która wypiła wodę Brokilonu",
-            "Info": "Stwórz Skazaną podstawową kopię tej jednostki w innym sojuszniczym rzędzie. Na początku każdej tury przemień się w podstawową kopię najsilniejszej driady o innej nazwie w tym rzędzie.",
+            "Info": "Stwórz standardowy egzemplarz tej jednostki z Fatum w innym sojuszniczym rzędzie. Na początku każdej tury przemień tę jednostkę w standardowy egzemplarz najsilniejszej Driady o innej nazwie w tym rzędzie.",
             "Flavor": ""
         },
         "70199": {
             "Name": "Królowa endriag",
-            "Info": "Co 3 własne tury, na końcu tury, stwórz Jajo endriagi po lewej stronie. Na początku gry umieść tę jednostkę na spodzie talii. Gdy jej bazowa siła wynosi co najmniej 10, przywołaj ją do rzędu bliskiego starcia.",
+            "Info": "Na koniec co trzeciej tury stwórz po lewej Jaja Endriagi. Na początku gry umieść tę jednostkę na spodzie talii. Gdy jej siła bazowa wynosi co najmniej 10, wezwij ją do rzędu walki wręcz.",
             "Flavor": ""
         },
         "70200": {
@@ -4373,27 +4373,27 @@
         },
         "70203": {
             "Name": "Axel Troje Oczu",
-            "Info": "Wybierz jedno: stwórz po 1 Kruku w każdym rzędzie; albo dodaj 2 Wronie Oczy na spód swojej talii, a następnie zagraj najwyżej położone Wronie Oko ze swojej talii.",
+            "Info": "Wybierz: Stwórz po 1 Wronie w każdym rzędzie albo dodaj 2 Wronie Oczy na spód swojej talii i zagraj najwyżej położone Wronie Oko z talii.",
             "Flavor": ""
         },
         "70204": {
             "Name": "Vlodimir von Everec",
-            "Info": "Play a Bronze/Silver Witcher unit from your deck. Your Gaunter O’Dimm may guess up to 3 times while this unit is allied.",
+            "Info": "Zagraj brązowego lub srebrnego Wiedźmina ze swojej talii. Zagrywany przez ciebie Gaunter O’Dimm może zgadywać do 3 razy.",
             "Flavor": ""
         },
         "70205": {
             "Name": "Ophelie Van Moorlehem",
-            "Info": "Set the power of a unit in your deck with more than 1 power to 1, then deal damage equal to the power it lost. If the target is destroyed, Heal an allied unit or unit in your hand.",
+            "Info": "Ustaw siłę jednostki ze swojej talii o sile większej od 1 na 1. Następnie zadaj obrażenia równe utraconej przez nią sile. Jeśli zniszczysz cel, ulecz sojusznika lub jednostkę w swojej ręce.",
             "Flavor": ""
         },
         "70206": {
             "Name": "Skjordal Drummond",
-            "Info": "Discard a Bronze Clan unit from your deck, then Resurrect a differently named Bronze unit from the same Clan.",
+            "Info": "Odrzuć ze swojej talii jednostkę należącą do klanu. Następnie wskrześ brązową jednostkę tego samego klanu o innej nazwie.",
             "Flavor": ""
         },
         "70207": {
-            "Name": "Gezras of Leyda",
-            "Info": "Units on this row are immune to Hazard damage. Move up to 8 allied Witcher and Elf units to this row, then Weaken an enemy unit by the number of unused moves.",
+            "Name": "Gezras z Leydy",
+            "Info": "Jednostki w tym rzędzie nie otrzymują obrażeń od Zagrożeń. Przenieś do tego rzędu do 8 sojuszniczych Wiedźminów i Elfów. Osłab wroga o liczbę niewykorzystanych przeniesień.",
             "Flavor": ""
         },
         "70208": {
@@ -4407,13 +4407,13 @@
             "Flavor": ""
         },
         "70210": {
-            "Name": "Cat School Witcher Thug",
-            "Info": "Move 2 enemies to the opposing row. If that row has more units than this unit’s base power, deal damage equal to the difference, then repeat once.",
+            "Name": "Wiedźmin Szkoły Kota: Rzezimieszek",
+            "Info": "Przenieś 2 wrogie jednostki do przeciwległego rzędu po stronie przeciwnika. Jeśli w tym rzędzie jest więcej jednostek niż wynosi siła bazowa tej jednostki, zadaj obrażenia równe różnicy i powtórz to raz.",
             "Flavor": ""
         },
         "70211": {
-            "Name": "Cat School Witcher",
-            "Info": "If the opposing row has fewer units than this unit’s base power, damage every unit there by the difference.",
+            "Name": "Wiedźmin Szkoły Kota",
+            "Info": "Jeśli w przeciwległym rzędzie jest mniej jednostek niż wynosi siła bazowa tej jednostki, zadaj wszystkim jednostkom w tym rzędzie obrażenia równe różnicy.",
             "Flavor": ""
         },
         "70018": {
@@ -4423,12 +4423,147 @@
         },
         "70212": {
             "Name": "Zemsta Raffarda",
-            "Info": "Co 4 tury, na koniec tury, zadaj 10 pkt obrażeń. Zwiększ obrażenia o 1 za każdego Maga w tym samym rzędzie. Obsługa: Zmniejsz licznik o 1.",
+            "Info": "Na koniec co czwartej tury zadaj 10 pkt obrażeń. Zwiększ obrażenia o 1 za każdego Maga w tym rzędzie. Obsadzenie: Zmniejsz licznik o 1.",
             "Flavor": ""
         },
         "70213": {
-            "Name": "Kikimore Queen",
-            "Info": "At the start of every 2nd allied turn, advance the Countdown of all other allied Insectoid units once. Immune.",
+            "Name": "Królowa Kikimor",
+            "Info": "Na początku co drugiej tury zmniejsz o 1 Licznik każdej pozostałej sojuszniczej jednostki z kategorii Insekt. Odporność.",
+            "Flavor": ""
+        },
+        "70189": {
+            "Name": "Kodeks Arkanów",
+            "Info": "Ta karta jest obecnie niedostępna w grze.",
+            "Flavor": ""
+        },
+        "130010": {
+            "Name": "Płotka: Awans",
+            "Info": "Gdy zagrasz z ręki złotą jednostkę, wezwij tę jednostkę. Jeśli jest w twojej ręce, zagraj ją w losowym rzędzie, a następnie dobierz kartę. Jeśli jest na twoim cmentarzu, zwróć ją do talii.",
+            "Flavor": ""
+        },
+        "130020": {
+            "Name": "Król Żebraków: Awans",
+            "Info": "Rozmieszczenie: Ulepsz tę jednostkę, aż obejmiesz prowadzenie o 1 pkt lub jej siła osiągnie 20.",
+            "Flavor": ""
+        },
+        "130030": {
+            "Name": "Sara: Awans",
+            "Info": "Rozmieszczenie: Wymień 3 karty na karty tego samego koloru.",
+            "Flavor": ""
+        },
+        "130040": {
+            "Name": "Towarzysze Iris: Awans",
+            "Info": "Rozmieszczenie: Odrzuć kartę, a następnie przenieś kartę ze swojej talii do ręki.",
+            "Flavor": ""
+        },
+        "130050": {
+            "Name": "Maćko z Lisich Dołów: Awans",
+            "Info": "Rozmieszczenie: Stwórz po 3 Krowy po obu stronach tej jednostki.",
+            "Flavor": ""
+        },
+        "130060": {
+            "Name": "Nivellen: Awans",
+            "Info": "Rozmieszczenie: Wybierz rząd i przenieś wszystkie jednostki w nim i w przeciwległym rzędzie do losowych rzędów.",
+            "Flavor": ""
+        },
+        "130070": {
+            "Name": "Stregobor: Awans",
+            "Info": "Rozejm: Obejrzyj w talii przeciwnika 2 jednostki i umieść jedną z nich na szczycie tej talii. Następnie obaj gracze dobierają po jednej jednostce i ustawiają jej siłę na 1.",
+            "Flavor": ""
+        },
+        "130080": {
+            "Name": "Janek: Awans",
+            "Info": "Rozmieszczenie: Odrzuć kartę z ręki. Dodaj do swojej ręki standardowy egzemplarz karty tego samego koloru z talii początkowej przeciwnika.",
+            "Flavor": ""
+        },
+        "130090": {
+            "Name": "Cyprian Willey: Awans",
+            "Info": "Rozmieszczenie: Osłab jednostkę o 8.",
+            "Flavor": ""
+        },
+        "130100": {
+            "Name": "Ocvist: Awans",
+            "Info": "Jednorazowa. Po 3 turach, na początku tury, zadaj wszystkim wrogom po 1 pkt obrażeń, a następnie zwróć tę jednostkę do swojej ręki.",
+            "Flavor": ""
+        },
+        "130110": {
+            "Name": "Tasak",
+            "Info": "Rozmieszczenie: Zadaj 9 pkt obrażeń. Zadaj nadmiarowe obrażenia jednostkom sąsiadującym z celem.",
+            "Flavor": ""
+        },
+        "130120": {
+            "Name": "Myrgtabrakke: Awans",
+            "Info": "Rozmieszczenie: Zadaj kolejno 4, 3, 2 i 1 pkt obrażeń.",
+            "Flavor": ""
+        },
+        "130130": {
+            "Name": "Vesemir: Awans",
+            "Info": "Rozmieszczenie: Wezwij Eskela i Lamberta i awansuj ich na złote karty.",
+            "Flavor": ""
+        },
+        "130140": {
+            "Name": "Eskel: Awans",
+            "Info": "Rozmieszczenie: Wezwij Vesemira i Lamberta i awansuj ich na złote karty.",
+            "Flavor": ""
+        },
+        "130150": {
+            "Name": "Olgierd von Everec: Awans",
+            "Info": "Na początku tury wskrześ tę jednostkę i osłab ją o połowę jej siły.",
+            "Flavor": ""
+        },
+        "130160": {
+            "Name": "Operator: Awans",
+            "Info": "Jednorazowa. Rozejm: Wybierz ze swojej ręki brązową lub srebrną kartę bez statusu Jednorazowa. Dodaj po jednym standardowym egzemplarzu tej karty do ręki każdego z graczy.",
+            "Flavor": ""
+        },
+        "130170": {
+            "Name": "Lambert: Awans",
+            "Info": "Rozmieszczenie: Wezwij Vesemira i Eskela i awansuj ich na złote karty.",
+            "Flavor": ""
+        },
+        "130180": {
+            "Name": "Vaedermakar: Awans",
+            "Info": "Rozmieszczenie: Stwórz neutralną brązową lub srebrną kartę Zagrożenia, Czyste Niebo albo Piorun Alzura.",
+            "Flavor": ""
+        },
+        "130190": {
+            "Name": "Iris von Everec: Awans",
+            "Info": "Szpieg. Zemsta: Wzmocnij 6 losowych jednostek po przeciwnej stronie o 5.",
+            "Flavor": ""
+        },
+        "130200": {
+            "Name": "Dorregaray z Vole: Awans",
+            "Info": "Rozmieszczenie: Stwórz srebrną awansowaną wersję Zdziczałego Niedźwiedzia, Wiwerny, Barbegazi albo Utopca.",
+            "Flavor": ""
+        },
+        "130210": {
+            "Name": "Dudu: Awans",
+            "Info": "Rozmieszczenie: Przemień tę jednostkę w egzemplarz wybranej jednostki.",
+            "Flavor": ""
+        },
+        "130220": {
+            "Name": "Krowa Czempionka: Awans",
+            "Info": "Zemsta: Stwórz Czarta w tym rzędzie i zadaj po 2 pkt obrażeń wszystkim jednostkom w przeciwległym rzędzie.",
+            "Flavor": ""
+        },
+        "240140": {
+            "Name": "Utopiec: Awans",
+            "Info": "Rozmieszczenie: Przenieś 2 wrogów do przeciwległego rzędu i zadaj im po 2 pkt obrażeń. Jeśli ten rząd jest pod wpływem Zagrożenia, zadaj im zamiast tego po 4 pkt obrażeń.",
+            "Flavor": ""
+        },
+        "240230": {
+            "Name": "Wiwerna",
+            "Info": "Rozmieszczenie: Zadaj wrogowi 7 pkt obrażeń.",
+            "Flavor": ""
+        },
+        "240250": {
+            "Name": "Barbegazi",
+            "Info": "Wytrzymałość. Rozmieszczenie: Pochłoń sojusznika i wzmocnij tę jednostkę o jego siłę.",
+            "Flavor": ""
+        },
+        "640080": {
+            "Name": "Zdziczały Niedźwiedź: Awans",
+            "Info": "Za każdym razem, gdy jednostka pojawi się po stronie przeciwnika, zadaj jej 1 pkt obrażeń.",
             "Flavor": ""
         }
     }

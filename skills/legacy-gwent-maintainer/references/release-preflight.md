@@ -25,6 +25,17 @@ deployments. Use the detailed card-batch checklist in `testing.md`.
 
 ## Compiled snapshot and live card verification
 
+For translation-only batches, compare each localized rule to the effective
+Chinese `GwentMap.CardMap[id].Info`. The server replaces Chinese names and
+rules with the compiled map at startup. English, Polish and Russian come
+directly from their locale files. Compare the target, amount, trigger,
+zones, keywords and referenced card names, including generated cards.
+Identical server and Unity copies can all contain the same outdated rule.
+Update the server, Resources and StreamingFile copies together. On 5010
+check both `GetGameLocalesVersion` and the translations from `GetGameLocales`.
+Clients that compare the locale content version download the changed text
+on login even when the card-map version stays the same.
+
 From the candidate repository root, use the reusable read-only CLI instead of
 reconstructing a temporary C# map dumper and SignalR/SSH probe for each batch:
 
