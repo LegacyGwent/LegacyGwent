@@ -22,6 +22,7 @@ namespace Cynthia.Card.Server
     {
         //public IContainer Container { get; set; }
         private readonly IHubContext<GwentHub> _hub;
+        private readonly ILoginAudit _loginAudit;
         public GwentDatabaseService _databaseService;
         private readonly GwentMatchs _gwentMatchs;
 
@@ -43,9 +44,11 @@ namespace Cynthia.Card.Server
             IServiceProvider container,
             IWebHostEnvironment env,
             GwentCardDataService gwentCardDataService,
-            GwentLocalizationService gwentLocalizationService
+            GwentLocalizationService gwentLocalizationService,
+            ILoginAudit loginAudit = null
         )
         {
+            _loginAudit = loginAudit;
             _databaseService = databaseService;
             _gwentMatchs = new GwentMatchs(() => hub, (GwentCardDataService)container.GetService(typeof(GwentCardDataService)), this);
             _hub = hub;
@@ -441,9 +444,11 @@ namespace Cynthia.Card.Server
                     previousSession = _users.Values.FirstOrDefault(x => x.UserName == user.UserName);
                 if (previousSession != null)//如果重复登录的话,触发"掉线"
                 {
+                    // This notification can precede an aborted login. Log acceptance separately.
+                    _loginAudit?.Enqueue(new LoginAuditEntry("RepeatLogin", user, previousSession));
                     var connectionId = previousSession.ConnectionId;
                     await _hub.Clients.Client(connectionId).SendAsync("RepeatLogin");
-                    await Disconnect(connectionId);
+                    await Disconnect(connectionId, replacement: user);
                 }
                 if (_users.ContainsKey(user.ConnectionId))
                 {
@@ -461,7 +466,9 @@ namespace Cynthia.Card.Server
                 lock (_waitReconnectList)
                 {
                     if (connectionAborted.IsCancellationRequested) return null;
+                    user.LoginUtc = DateTime.UtcNow;
                     _users.Add(user.ConnectionId, user);
+                    _loginAudit?.Enqueue(new LoginAuditEntry("Login", user));
                 }
 
                 // give all default avatars
@@ -813,7 +820,7 @@ namespace Cynthia.Card.Server
             }
         }
 
-        public async Task Disconnect(string connectionId, Exception exception = null)
+        public async Task Disconnect(string connectionId, Exception exception = null, User replacement = null)
         {
             await Task.CompletedTask;
             User leavingUser;
@@ -830,6 +837,9 @@ namespace Cynthia.Card.Server
                 _waitReconnectList[leavingUser.UserName] = (leavingUser, reconnectCancel);
             }
             _users.Remove(connectionId);
+            _loginAudit?.Enqueue(replacement == null
+                ? new LoginAuditEntry("SessionEnded", leavingUser)
+                : new LoginAuditEntry("Replaced", replacement, leavingUser));
             }
             InovkeUserChanged();
             if (reconnectCancel != null)
@@ -890,6 +900,7 @@ namespace Cynthia.Card.Server
         {
             ClientPlayer player;
             User candidate;
+            User oldUser;
             CancellationTokenSource ticket;
             lock (_waitReconnectList)
             {
@@ -897,7 +908,7 @@ namespace Cynthia.Card.Server
                     return false;
                 if (!_waitReconnectList.TryGetValue(user.UserName, out var waiting))
                     return false;
-                var oldUser = waiting.User;
+                oldUser = waiting.User;
                 player = oldUser.CurrentPlayer;
                 if (player == null || !_gwentMatchs.IsInGame(player)) return false;
                 candidate = user;
@@ -920,6 +931,8 @@ namespace Cynthia.Card.Server
             try
             {
                 var restored = await _gwentMatchs.PlayerReconnected(player, ClaimOwnership);
+                if (restored)
+                    _loginAudit?.Enqueue(new LoginAuditEntry("GameResumed", candidate, oldUser));
                 InovkeUserChanged();
                 return restored;
             }
