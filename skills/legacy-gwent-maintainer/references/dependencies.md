@@ -1,6 +1,6 @@
 # Dependencies
 
-Last verified: 2026-08-01
+Last verified: 2026-12-21
 
 ## Maintained boundaries
 
@@ -8,6 +8,9 @@ Last verified: 2026-08-01
   `netstandard2.0`, and Unity remains 2019.4.41f2.
 - Keep the Unity SignalR client at 5.0.8 during server and database-driver
   upgrades. CI checksum-protects the bundled assembly.
+- The server alone references Microsoft.ML.OnnxRuntime 1.32.0 (CPU).
+  Validate native win-x64 and linux-x64 files, the model digest, and the
+  versioned pool during publish. Keep GPU packages out of the server.
 - The server pins `NLog.Web.AspNetCore` 4.9.3 and `MongoDB.Driver` 3.9.0.
   MongoDB.Driver 3.9 resolves MongoDB.Bson 3.9 and SharpCompress 0.48.1.
 - `NLog.Web.AspNetCore` 4.9.3 resolves `NLog` core 4.7.2. Treat the web

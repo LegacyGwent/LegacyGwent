@@ -21,7 +21,10 @@ RUN dotnet publish \
     --no-restore \
     --output /build \
     src/Cynthia.Card.Server/Cynthia.Card.Server.csproj \
-    && test -x /build/Cynthia.Card.Server
+    && test -x /build/Cynthia.Card.Server \
+    && test -s /build/Neural/model.onnx \
+    && test -s /build/Neural/ai-deck-pool.json \
+    && test -s /build/libonnxruntime.so
 
 # A self-contained publish only needs the native runtime dependencies.
 FROM mcr.microsoft.com/dotnet/runtime-deps:10.0 AS runtime

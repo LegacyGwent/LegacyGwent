@@ -1,0 +1,233 @@
+@page "/ais/{PoolVersion}/{AiId}"
+@using Microsoft.Extensions.Logging
+@inject AisPool Pool
+@inject AisArchive Archive
+@inject GwentLocalizationService Localization
+@inject SiteTextService Text
+@inject ILogger<AisHistory> Logger
+
+<SitePage Eyebrow="@Text.Format("AisPoolVersion", PoolVersion)"
+          Title="@(_deck == null ? Text["AisUnknownAi"] : AisBoard.DisplayName(_deck, Text))"
+          Description="@(_deck == null ? Text["AisUnknownAiBody"] : Text[_deck.Faction] + " · " + AisBoard.LeaderName(_deck, Text, Localization))"
+          Icon="oi-flag"
+          CssClass="aitest-page--ais">
+    <ChildContent>
+        <a class="aitest-ais-link aitest-ais-back" href="ais"><span aria-hidden="true">‹</span> @Text["AisBack"]</a>
+        @if (_deck != null)
+        {
+            <section class="aitest-panel aitest-ais-overview aitest-ais-detail-overview">
+                <div class="aitest-ais-metric">
+                    <span>@Text["AisStatus"]</span>
+                    <strong class="aitest-badge aitest-ais-status @AisBoard.StatusClass(_row)">@Text[AisBoard.StatusKey(_row)]</strong>
+                </div>
+                <div class="aitest-ais-metric">
+                    <span>@Text["AisMatchCount"]</span>
+                    <strong>@(_row.Matches?.ToString() ?? "—")</strong>
+                </div>
+                <div class="aitest-ais-metric">
+                    <span>@Text["AisAiResults"]</span>
+                    @if (_row.Stats != null)
+                    {
+                        <div class="aitest-ais-record">
+                            <strong class="is-win">@_row.Stats.Wins <small>@Text["Win"]</small></strong>
+                            <strong class="is-draw">@_row.Stats.Draws <small>@Text["Draw"]</small></strong>
+                            <strong class="is-loss">@_row.Stats.Losses <small>@Text["Loss"]</small></strong>
+                        </div>
+                    }
+                    else
+                    {
+                        <strong>—</strong>
+                    }
+                </div>
+                <div class="aitest-ais-metric">
+                    <span>@Text["AisAiWinRate"]</span>
+                    <strong>@(_row.WinRate?.ToString("P1") ?? "—")</strong>
+                </div>
+            </section>
+
+            @if (_statsError)
+            {
+                <p class="aitest-ais-notice" role="alert">@Text["DataUnavailableBody"]</p>
+            }
+
+            <section class="aitest-panel">
+                <div class="aitest-panel-heading">
+                    <h2>@Text["AisDefeaters"]</h2>
+                    @if (_row.Stats != null)
+                    {
+                        <span>@Text.Format("AisDefeaterCount", _row.Stats.Defeaters.Count)</span>
+                    }
+                </div>
+                <div class="aitest-panel-content">
+                    <AisDefeaterList Stats="_row.Stats" />
+                </div>
+            </section>
+
+            <section class="aitest-panel">
+                <div class="aitest-panel-heading">
+                    <h2>@Text["AisHistory"]</h2>
+                    <span>@Text.Format("AisPageNumber", _page + 1)</span>
+                </div>
+                @if (_historyLoading)
+                {
+                    <p class="aitest-ais-notice" role="status">@Text["AisLoading"]</p>
+                }
+                @if (_historyError)
+                {
+                    <p class="aitest-ais-notice" role="alert">@Text["DataUnavailableBody"]</p>
+                }
+                @if (_matches.Count > 0)
+                {
+                    <div class="aitest-data-table-wrap aitest-ais-table-wrap">
+                        <table class="aitest-data-table aitest-ais-table aitest-ais-history-table" aria-label="@Text["AisHistory"]">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Text["AisFinishedTime"]</th>
+                                    <th scope="col">@Text["PlayerColumn"]</th>
+                                    <th scope="col">@Text["AisAiResults"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var match in _matches)
+                                {
+                                    <tr @key="match.MatchId">
+                                        <td data-label="@Text["AisFinishedTime"]">
+                                            <time datetime="@match.EndedUtc.ToString("O")">@AisBoard.FormatTime(match.EndedUtc)</time>
+                                        </td>
+                                        <td data-label="@Text["PlayerColumn"]"><strong>@(string.IsNullOrWhiteSpace(match.PlayerName) ? Text["UnknownPlayer"] : match.PlayerName)</strong></td>
+                                        <td data-label="@Text["AisAiResults"]">
+                                            <span class="aitest-ais-outcome @OutcomeClass(match.AiOutcome)">@Outcome(match.AiOutcome)</span>
+                                            @if (!match.Counted)
+                                            {
+                                                <small class="aitest-ais-muted aitest-ais-uncounted">@Text["AisUncounted"]</small>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else if (!_historyLoading && !_historyError)
+                {
+                    <SiteEmptyState Icon="oi-list-rich" Title="@Text["NoMatchesTitle"]" Description="@Text["AisNoMatchesBody"]" />
+                }
+                @if (_page > 0 || _hasNextPage)
+                {
+                    <div class="aitest-pagination">
+                        <button class="aitest-button" type="button" disabled="@(_page == 0 || _historyLoading)" @onclick="() => LoadHistoryAsync(_page - 1, _request)">@Text["PreviousPage"]</button>
+                        <span>@Text.Format("AisPageNumber", _page + 1)</span>
+                        <button class="aitest-button" type="button" disabled="@(!_hasNextPage || _historyLoading)" @onclick="() => LoadHistoryAsync(_page + 1, _request)">@Text["NextPage"]</button>
+                    </div>
+                }
+            </section>
+
+            <section class="aitest-note aitest-ais-scope">
+                <p>@Text["AisScope"]</p>
+                <p>@Text["AisDefeaterScope"]</p>
+            </section>
+        }
+    </ChildContent>
+</SitePage>
+
+@code {
+    private const int PageSize = 25;
+    [Parameter] public string PoolVersion { get; set; }
+    [Parameter] public string AiId { get; set; }
+
+    private AisDeck _deck;
+    private AisBoardRow _row;
+    private IReadOnlyList<AisMatchSummary> _matches = Array.Empty<AisMatchSummary>();
+    private int _page;
+    private int _request;
+    private bool _historyLoading;
+    private bool _historyError;
+    private bool _statsError;
+    private bool _hasNextPage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var request = ++_request;
+        _deck = Pool.Decks.FirstOrDefault(deck => deck.PoolVersion == PoolVersion && deck.AiId == AiId && PoolVersion == Pool.PoolVersion);
+        _matches = Array.Empty<AisMatchSummary>();
+        _page = 0;
+        _hasNextPage = false;
+        _statsError = false;
+        _historyError = false;
+        if (_deck == null)
+        {
+            return;
+        }
+
+        _row = new AisBoardRow(_deck, null);
+        await Task.WhenAll(LoadStatsAsync(_deck, request), LoadHistoryAsync(0, request));
+    }
+
+    private async Task LoadStatsAsync(AisDeck deck, int request)
+    {
+        try
+        {
+            var stats = await Archive.GetStatsAsync(deck.PoolVersion);
+            if (_request == request)
+            {
+                _row = AisBoard.CreateRows(deck.PoolVersion, new[] { deck }, stats).Single();
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to load statistics for AI {AiId}", deck.AiId);
+            if (_request == request)
+            {
+                _statsError = true;
+            }
+        }
+    }
+
+    private async Task LoadHistoryAsync(int page, int request)
+    {
+        var deck = _deck;
+        _historyLoading = true;
+        _historyError = false;
+        try
+        {
+            var matches = await Archive.GetMatchesAsync(deck.PoolVersion, deck.AiId, page * PageSize, PageSize + 1);
+            if (_request == request)
+            {
+                _matches = matches.Take(PageSize).ToArray();
+                _hasNextPage = matches.Count > PageSize;
+                _page = page;
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to load match history for AI {AiId}", deck.AiId);
+            if (_request == request)
+            {
+                _historyError = true;
+            }
+        }
+        finally
+        {
+            if (_request == request)
+            {
+                _historyLoading = false;
+            }
+        }
+    }
+
+    private string Outcome(string outcome) => outcome switch
+    {
+        "win" => Text["Win"],
+        "draw" => Text["Draw"],
+        "loss" => Text["Loss"],
+        _ => "—"
+    };
+
+    private static string OutcomeClass(string outcome) => outcome switch
+    {
+        "win" => "is-win",
+        "draw" => "is-draw",
+        "loss" => "is-loss",
+        _ => ""
+    };
+}

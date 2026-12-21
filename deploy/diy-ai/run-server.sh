@@ -6,6 +6,12 @@ self_contained_host="$release_dir/Cynthia.Card.Server"
 framework_dll="$release_dir/Cynthia.Card.Server.dll"
 
 if [[ -x "$self_contained_host" ]]; then
+    # The legacy AI host lacks CXXABI_1.3.11. Select an optional, root-owned
+    # compatibility library only for releases that ship the ONNX CPU runtime.
+    compat=/usr/local/lib/card-diy-ai/gcc-10
+    if [[ -f "$release_dir/libonnxruntime.so" && -r "$compat/libstdc++.so.6" ]]; then
+        export LD_LIBRARY_PATH="$compat${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    fi
     exec "$self_contained_host"
 fi
 

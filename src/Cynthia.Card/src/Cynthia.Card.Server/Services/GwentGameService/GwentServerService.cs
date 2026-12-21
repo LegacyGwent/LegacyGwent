@@ -60,12 +60,14 @@ namespace Cynthia.Card.Server
             RewardSettlementService rewardSettlement,
             PremiumDeckSelectionService deckSelections,
             InitialPowderGrantService initialPowderGrants,
-            ILoginAudit loginAudit = null
+            ILoginAudit loginAudit = null,
+            AisPool aisPool = null, NeuralInferenceService inference = null, AisArchive archive = null
         )
         {
             _loginAudit = loginAudit;
             _databaseService = databaseService;
-            _gwentMatchs = new GwentMatchs(() => hub, (GwentCardDataService)container.GetService(typeof(GwentCardDataService)), this);
+            _gwentMatchs = new GwentMatchs(() => hub, (GwentCardDataService)container.GetService(typeof(GwentCardDataService)), this,
+                aisPool, inference, archive);
             _hub = hub;
             _env = env;
             ResultList = _databaseService.GetRecentGameResults(50);
@@ -643,11 +645,22 @@ namespace Cynthia.Card.Server
 
         public bool Match(string connectionId, string deckId, string password, int usingBlacklist)//匹配
         {
-            //如果这个玩家在登陆状态,并且处于闲置中
-            if (_users.ContainsKey(connectionId) && _users[connectionId].UserState == UserState.Standby)
+            if (!GwentMatchs.IsAis(password)) return MatchCore(connectionId, deckId, password, usingBlacklist);
+            // Warm up native inference outside the session lock. Recheck ownership after loading.
+            if (!_users.TryGetValue(connectionId, out var owner) || !_gwentMatchs.AisAvailable) return false;
+            lock (_waitReconnectList)
             {
-                //获取这个玩家
-                var user = _users[connectionId];
+                if (!_users.TryGetValue(connectionId, out var live) || live != owner ||
+                    !MatchCore(connectionId, deckId, password, usingBlacklist)) return false;
+            }
+            InovkeUserChanged();
+            return true;
+        }
+
+        private bool MatchCore(string connectionId, string deckId, string password, int usingBlacklist)
+        {
+            if (_users.TryGetValue(connectionId, out var user) && user.UserState == UserState.Standby)
+            {
                 //如果玩家不处于闲置状态,或玩家没有该Id的卡组,或者该卡组不符合标准,禁止匹配
                 if (user.UserState != UserState.Standby || !(user.Decks.Any(x => x.Id == deckId) && (user.Decks.Single(x => x.Id == deckId).IsSpecialDeck() || user.Decks.Single(x => x.Id == deckId).IsBasicDeck())))
                     return false;
@@ -674,8 +687,12 @@ namespace Cynthia.Card.Server
                     player.Blacklist = null;
 
                 //将这个玩家加入到游戏匹配系统之中
-                _gwentMatchs.PlayerJoin(player, password);
-                InovkeUserChanged();
+                if (!_gwentMatchs.PlayerJoin(player, password))
+                {
+                    user.CurrentPlayer = null;
+                    return false;
+                }
+                if (!GwentMatchs.IsAis(password)) InovkeUserChanged();
                 //成功进入匹配队列了哟
                 return true;
             }
@@ -1337,14 +1354,15 @@ Note: this realm changes frequently and may be interrupted. Its experimental dat
             }
         }
 
-        public async void InvokeGameOver(GameResult result, bool isOnlyShow, bool isCountMMR)
+        public async void InvokeGameOver(GameResult result, bool isOnlyShow, bool isCountMMR, bool summaryQueued = false)
         {
             result.isRanked = isCountMMR;
             // if (_env.IsProduction())
             // {
             if (isOnlyShow)
             {
-                _databaseService.AddAIGameResult(result);
+                // AisArchive writes the legacy summary and replay together on its worker.
+                if (!summaryQueued) _databaseService.AddAIGameResult(result);
             }
             else
             {
@@ -1500,7 +1518,7 @@ Note: this realm changes frequently and may be interrupted. Its experimental dat
         public (IList<IGrouping<UserState, User>>, IList<(string, string, string)>, IList<(string, string, string)>) GetUsersWithRoomId()
         {   // only matches with password containing #w can be spectated
             var list = _gwentMatchs.GwentRooms.Where(x => x.Password.Contains("#w", StringComparison.OrdinalIgnoreCase) && x.IsReady && x.Player1 is ClientPlayer && x.Player2 is ClientPlayer).Select(x => (x.Player1.PlayerName, x.Player2.PlayerName, x.RoomId)).ToList();
-            var aiList = _gwentMatchs.GwentRooms.Where(x => x.IsReady && (x.Player1 is AIPlayer || x.Player2 is AIPlayer)).Select(x => (x.Player1.PlayerName, x.Player2.PlayerName, x.RoomId)).ToList();
+            var aiList = _gwentMatchs.GwentRooms.Where(x => x.IsReady && (x.Player1 is AIPlayer || x.Player2 is AIPlayer)).Select(x => (x.Player1.PlayerName, x.Player2.PlayerName, x.Player2 is NeuralAIPlayer ? string.Empty : x.RoomId)).ToList();
             return (_users.Select(x => x.Value).Where(x => x.UserState != UserState.Play && x.UserState != UserState.PlayWithAI).GroupBy(x => x.UserState).ToList(), list, aiList);
         }
 

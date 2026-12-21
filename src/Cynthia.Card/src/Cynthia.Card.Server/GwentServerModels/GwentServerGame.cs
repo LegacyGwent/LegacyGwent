@@ -6,13 +6,15 @@ using System.Threading.Tasks;
 using Alsein.Extensions;
 using Alsein.Extensions.Extensions;
 using Cynthia.Card.AI;
+using Cynthia.Card.AI.Neural;
 using Cynthia.Card.Common.GwentGame;
 
 namespace Cynthia.Card.Server
 {
-    public class GwentServerGame : IGwentServerGame
+    public partial class GwentServerGame : IGwentServerGame, IGameExecutionOptions
     {
         public Action<GameResult> GameResultEvent { get; set; }
+        internal AisRecorder AisRecorder { get; set; }
         public Action<int, string, DateTimeOffset> RoundWon { get; set; }
         private readonly string dailyMatchId;
         private static bool UsesPremium(Player player, string cardId) => player is AIPlayer || player.PremiumCards.Contains(cardId);
@@ -153,8 +155,11 @@ namespace Cynthia.Card.Server
         private async Task DecideRedCoin()
         {
             // send game start event to inform client to start timing for deciding coin
-            await Players[Player1Index].SendAsync(ServerOperationType.GameStart);
-            await Players[Player2Index].SendAsync(ServerOperationType.GameStart);
+            if (!HeadlessFastMode)
+            {
+                await SendRecordedOperation(Player1Index, ServerOperationType.GameStart);
+                await SendRecordedOperation(Player2Index, ServerOperationType.GameStart);
+            }
             var selectList = new List<CardStatus>();
             var cardId = Balance.ShowCardId;
             var playerIndex = RedCoin[0];
@@ -163,11 +168,24 @@ namespace Cynthia.Card.Server
                 // System-owned opening bid artwork is always premium, independent of either wallet.
                 selectList.Add(new CardStatus(cardId) { Name = i.ToString(), Strength = i, IsPremium = true });
             }
-            var task1 = GetSelectMenuCards(Player1Index, selectList, isCanOver: false, title: "请选择你认为后手价值的点数");
-            var task2 = GetSelectMenuCards(Player2Index, selectList, isCanOver: false, title: "请选择你认为后手价值的点数");
-            await Task.WhenAll(task1, task2);
-            var result1 = task1.Result[0] + Balance.ComparePointMin;
-            var result2 = task2.Result[0] + Balance.ComparePointMin;
+            int result1, result2;
+            if (_collectorChoose != null)
+            {
+                // No bid is settled until both seats answer; the two requests are
+                // serialized so a table never needs two simultaneous model decisions.
+                var info = new MenuSelectCardInfo { SelectList = selectList, SelectCount = 1,
+                    IsCanOver = false, Title = "请选择你认为后手价值的点数" };
+                result1 = (await GetSelectMenuCards(Player1Index, info, isBid: true))[0] + Balance.ComparePointMin;
+                result2 = (await GetSelectMenuCards(Player2Index, info, isBid: true))[0] + Balance.ComparePointMin;
+            }
+            else
+            {
+                var task1 = GetSelectMenuCards(Player1Index, selectList, isCanOver: false, title: "请选择你认为后手价值的点数");
+                var task2 = GetSelectMenuCards(Player2Index, selectList, isCanOver: false, title: "请选择你认为后手价值的点数");
+                await Task.WhenAll(task1, task2);
+                result1 = task1.Result[0] + Balance.ComparePointMin;
+                result2 = task2.Result[0] + Balance.ComparePointMin;
+            }
             if (result1 > result2)
             {
                 GameRound = TwoPlayer.Player2;
@@ -177,9 +195,18 @@ namespace Cynthia.Card.Server
                 GameRound = TwoPlayer.Player1;
             }
 
+            if (_collectorFirstMover.HasValue)
+            {
+                // Paired evaluations use the same original bid from both seats and
+                // override only the tie-break so each deck can play both directions.
+                if (result1 != 1 || result2 != 1)
+                    throw new InvalidOperationException("Paired collector evaluations require both bids to equal 1.");
+                GameRound = _collectorFirstMover.Value == Player1Index ? TwoPlayer.Player1 : TwoPlayer.Player2;
+            }
             playerIndex = GameRound.ToPlayerIndex(this);
             RedCoin[0] = playerIndex;
             balancePoint = Math.Max(result2, result1);
+            AisRecorder?.RecordFirstSeat(playerIndex, balancePoint);
             if (balancePoint != 0)
             {
                 // Console.WriteLine("land set to" + balancePoint);
@@ -195,7 +222,7 @@ namespace Cynthia.Card.Server
             await ClientDelay(1000);
         }
 
-        public Task<GameResult> Play() => _execution.Run(PlayCore);
+        public Task<GameResult> Play() => HeadlessFastMode ? _execution.Run(PlayHeadless) : _execution.Run(PlayCore);
 
         private async Task<GameResult> PlayCore()
         {
@@ -259,6 +286,7 @@ namespace Cynthia.Card.Server
                                 award.Delivered = await TryAwardDailyRound(forfeitWinner.Value, award.Key, award.SettledUtc);
                         }
                         TempGameResult = CreateGameResult(forfeitWinner, isSurrender && forfeitWinner.HasValue);
+                        AisRecorder?.Seal(TempGameResult, forfeitWinner);
                     }
                 }
                 finally { _settlementGate.Release(); }
@@ -268,6 +296,7 @@ namespace Cynthia.Card.Server
                     await _setGameEnd.Task;
                     return;
                 }
+            if (HeadlessFastMode) return;
                 try { GameResultEvent?.Invoke(TempGameResult); }
                 catch (Exception e) { SettlementLog.Error(e, "Publishing game result failed. Match={0}", dailyMatchId); }
                 if (forfeitWinner.HasValue)
@@ -275,7 +304,7 @@ namespace Cynthia.Card.Server
                     string message = exception?.Message ?? "对方已断开连接,比赛结束!";
                     for (int player = 0; player < 2; player++)
                     {
-                        try { await Players[player].SendAsync(ServerOperationType.MessageBox, message); }
+                        try { await SendRecordedOperation(player, ServerOperationType.MessageBox, message); }
                         catch (Exception e) { SettlementLog.Warn(e, "End message failed. Player={0}, Match={1}", player, dailyMatchId); }
                     }
                 }
@@ -404,6 +433,7 @@ namespace Cynthia.Card.Server
                     award.Delivered = await TryAwardDailyRound(winner, award.Key, award.SettledUtc);
                 }
                 RoundCount++;//有效回合的总数
+                AisRecorder?.RecordRoundResult(CurrentRoundCount, player1PlacePoint, player2PlacePoint);
                 CurrentRoundCount++;//当前回合
                 if (CurrentRoundCount <= 2)
                 {
@@ -418,36 +448,42 @@ namespace Cynthia.Card.Server
             await SetPassInfo();//重置pass标记
             //首先应该先表示信息
             //-+/*/展示点数
-            await Task.WhenAll
-            (
-                Players[Player1Index].SendAsync(ServerOperationType.BigRoundShowPoint, new BigRoundInfomation()
-                {
-                    MyPoint = player1PlacePoint,
-                    EnemyPoint = player2PlacePoint,
-                    MyWinCount = PlayersWinCount[Player1Index],
-                    EnemyWinCount = PlayersWinCount[Player2Index],
-                    GameStatus = player2PlacePoint == player1PlacePoint ? GameStatus.Draw :
-                    (player2PlacePoint > player1PlacePoint ? GameStatus.Lose : GameStatus.Win),
-                    Title = player2PlacePoint == player1PlacePoint ? "本局平局" :
-                    (player2PlacePoint > player1PlacePoint ? "本局失败!" : "本局胜利!")
-                }),
-                Players[Player2Index].SendAsync(ServerOperationType.BigRoundShowPoint, new BigRoundInfomation()
-                {
-                    MyPoint = player2PlacePoint,
-                    EnemyPoint = player1PlacePoint,
-                    MyWinCount = PlayersWinCount[Player2Index],
-                    EnemyWinCount = PlayersWinCount[Player1Index],
-                    GameStatus = player2PlacePoint == player1PlacePoint ? GameStatus.Draw :
-                    (player2PlacePoint < player1PlacePoint ? GameStatus.Lose : GameStatus.Win),
-                    Title = player2PlacePoint == player1PlacePoint ? "本局平局" :
-                    (player2PlacePoint < player1PlacePoint ? "本局失败!" : "本局胜利!"),
-                })
-            );
+            if (!HeadlessFastMode)
+            {
+                await Task.WhenAll
+                (
+                    SendRecordedOperation(Player1Index, ServerOperationType.BigRoundShowPoint, new BigRoundInfomation()
+                    {
+                        MyPoint = player1PlacePoint,
+                        EnemyPoint = player2PlacePoint,
+                        MyWinCount = PlayersWinCount[Player1Index],
+                        EnemyWinCount = PlayersWinCount[Player2Index],
+                        GameStatus = player2PlacePoint == player1PlacePoint ? GameStatus.Draw :
+                        (player2PlacePoint > player1PlacePoint ? GameStatus.Lose : GameStatus.Win),
+                        Title = player2PlacePoint == player1PlacePoint ? "本局平局" :
+                        (player2PlacePoint > player1PlacePoint ? "本局失败!" : "本局胜利!")
+                    }),
+                    SendRecordedOperation(Player2Index, ServerOperationType.BigRoundShowPoint, new BigRoundInfomation()
+                    {
+                        MyPoint = player2PlacePoint,
+                        EnemyPoint = player1PlacePoint,
+                        MyWinCount = PlayersWinCount[Player2Index],
+                        EnemyWinCount = PlayersWinCount[Player1Index],
+                        GameStatus = player2PlacePoint == player1PlacePoint ? GameStatus.Draw :
+                        (player2PlacePoint < player1PlacePoint ? GameStatus.Lose : GameStatus.Win),
+                        Title = player2PlacePoint == player1PlacePoint ? "本局平局" :
+                        (player2PlacePoint < player1PlacePoint ? "本局失败!" : "本局胜利!"),
+                    })
+                );
+            }
             await ClientDelay(1500);
             if (PlayersWinCount[Player1Index] >= 2 || PlayersWinCount[Player2Index] >= 2)//如果前两局没有分出结果
             {
-                await Task.WhenAll(Players[Player1Index].SendAsync(ServerOperationType.BigRoundShowClose)
-                            , Players[Player2Index].SendAsync(ServerOperationType.BigRoundShowClose));
+                if (!HeadlessFastMode)
+                {
+                    await Task.WhenAll(SendRecordedOperation(Player1Index, ServerOperationType.BigRoundShowClose)
+                                , SendRecordedOperation(Player2Index, ServerOperationType.BigRoundShowClose));
+                }
                 return;
             }
             //清理天气
@@ -456,12 +492,15 @@ namespace Cynthia.Card.Server
                 await row.SetStatus<NoneStatus>();
             }
             //-+/*/展示信息
-            await Task.WhenAll(Players[Player1Index].SendAsync(ServerOperationType.BigRoundSetMessage, RoundCount <= 1 ? "第 2 小局开始!" : "决胜局开始!")
-                            , Players[Player2Index].SendAsync(ServerOperationType.BigRoundSetMessage, RoundCount <= 1 ? "第 2 小局开始!" : "决胜局开始!"));
-            await ClientDelay(1500);
-            await Task.WhenAll(Players[Player1Index].SendAsync(ServerOperationType.BigRoundShowClose)
-                            , Players[Player2Index].SendAsync(ServerOperationType.BigRoundShowClose));
-            await ClientDelay(100);
+            if (!HeadlessFastMode)
+            {
+                await Task.WhenAll(SendRecordedOperation(Player1Index, ServerOperationType.BigRoundSetMessage, RoundCount <= 1 ? "第 2 小局开始!" : "决胜局开始!")
+                                , SendRecordedOperation(Player2Index, ServerOperationType.BigRoundSetMessage, RoundCount <= 1 ? "第 2 小局开始!" : "决胜局开始!"));
+                await ClientDelay(1500);
+                await Task.WhenAll(SendRecordedOperation(Player1Index, ServerOperationType.BigRoundShowClose)
+                                , SendRecordedOperation(Player2Index, ServerOperationType.BigRoundShowClose));
+                await ClientDelay(100);
+            }
             //888888888888888888888888888888888888888888888888888888888888888888888888
             await SendEvent(new AfterRoundOver(RoundCount, player1PlacePoint, player2PlacePoint, player1PlacePoint == player2PlacePoint ? (int?)null : (player1PlacePoint > player2PlacePoint ? Player1Index : Player2Index)));
             //888888888888888888888888888888888888888888888888888888888888888888888888
@@ -485,11 +524,14 @@ namespace Cynthia.Card.Server
             //888888888888888888888888888888888888888888888888888888888888888888888888
             //----------------------------------------------------
             //这是硬币动画
-            await Players[playerIndex].SendAsync(ServerOperationType.SetCoinInfo, true);
-            await Players[AnotherPlayer(playerIndex)].SendAsync(ServerOperationType.SetCoinInfo, false);
-            if (!IsPlayersPass[playerIndex])
-                await Players[playerIndex].SendAsync(ServerOperationType.RemindYouRoundStart);
-            await ClientDelay(500);
+            if (!HeadlessFastMode)
+            {
+                await SendRecordedOperation(playerIndex, ServerOperationType.SetCoinInfo, true);
+                await SendRecordedOperation(AnotherPlayer(playerIndex), ServerOperationType.SetCoinInfo, false);
+                if (!IsPlayersPass[playerIndex])
+                    await SendRecordedOperation(playerIndex, ServerOperationType.RemindYouRoundStart);
+                await ClientDelay(500);
+            }
 
             //判断当前是否已经处于pass状态
             if (IsPlayersPass[playerIndex])
@@ -514,12 +556,19 @@ namespace Cynthia.Card.Server
                 return true;
             }
             //让玩家选择拖拽,或者Pass
-            await SendRequestAsync(playerIndex, Operation.Create(ServerOperationType.GetDragOrPass));
-            //获取信息
-            var roundInfo = (await ReceiveAsync(playerIndex)).Arguments.ToArray()[0].ToType<RoundInfo>();//接收玩家的选择,提取结果
+            RoundInfo roundInfo;
+            if (!HeadlessFastMode)
+            {
+                await SendRequestAsync(playerIndex, Operation.Create(ServerOperationType.GetDragOrPass));
+                //获取信息
+                roundInfo = (await ReceiveAsync(playerIndex)).Arguments.ToArray()[0].ToType<RoundInfo>();//接收玩家的选择,提取结果
+            }
+            else if (_collectorChoose != null) roundInfo = await PickCollectorTurn(playerIndex);
+            else roundInfo = PickTurn(playerIndex);
 
             if (roundInfo.IsPass)
             {//Pass时候执行
+                AisRecorder?.RecordPassDecision(playerIndex);
                 IsPlayersPass[playerIndex] = true;
                 await SetPassInfo();
                 //判断对手是否pass
@@ -538,8 +587,11 @@ namespace Cynthia.Card.Server
                 await ClientDelay(400);
             }
             // send round end to ask client to restart timing
-            await Players[playerIndex].SendAsync(ServerOperationType.RoundEnd);
-            await Players[AnotherPlayer(playerIndex)].SendAsync(ServerOperationType.RoundEnd);
+            if (!HeadlessFastMode)
+            {
+                await SendRecordedOperation(playerIndex, ServerOperationType.RoundEnd);
+                await SendRecordedOperation(AnotherPlayer(playerIndex), ServerOperationType.RoundEnd);
+            }
             return true;
         }
 
@@ -547,8 +599,19 @@ namespace Cynthia.Card.Server
         public async Task PlayerBigRound(int player1Mulligan = 0, int player2Mulligan = 0)
         {
             if (IsSettled) return;
+            // Both players still mulligan concurrently. The AIS view must not depend on
+            // the temporary removal of all copies of a card during the human's exchange.
+            if (Players[Player2Index] is NeuralAIPlayer)
+                _aisOpponent = PublicEncoder.View(this, new Decision { Seat = Player2Index });
             //双方调度指定次数
-            await Task.WhenAll(MulliganCard(Player1Index, player1Mulligan), MulliganCard(Player2Index, player2Mulligan));
+            if (_collectorChoose != null)
+            {
+                await MulliganCard(Player1Index, player1Mulligan);
+                await MulliganCard(Player2Index, player2Mulligan);
+            }
+            else
+                await Task.WhenAll(MulliganCard(Player1Index, player1Mulligan), MulliganCard(Player2Index, player2Mulligan));
+            _aisOpponent = null;
             //双方轮流进行游戏
             //1.根据GamRound进行一次流程
             await SendEvent(new BeforeRoundStart(RoundCount));
@@ -573,6 +636,7 @@ namespace Cynthia.Card.Server
         public async Task RoundPlayCard(int playerIndex, RoundInfo cardInfo, bool autoUpdateCemetery = true, bool autoUpdateDeck = true)//哪一位玩家,打出第几张手牌,打到了第几排,第几列
         {   //获取卡牌,手牌或者领袖,将那个GameCard存起来
             var card = cardInfo.HandCardIndex == -1 ? PlayersLeader[playerIndex][0] : PlayersHandCard[playerIndex][cardInfo.HandCardIndex];
+            AisRecorder?.RecordPlay(playerIndex, card, cardInfo.CardLocation);
             //如果打出的是领袖,那么设定领袖已经被打出
             if (cardInfo.HandCardIndex == -1)
                 IsPlayersLeader[playerIndex] = false;
@@ -591,6 +655,7 @@ namespace Cynthia.Card.Server
                 if (autoUpdateDeck)
                     await SetDeckInfo();
             }
+            AisRecorder?.RecordPlayResult(playerIndex);
         }
 
 
@@ -684,42 +749,51 @@ namespace Cynthia.Card.Server
             // tell opponent client I am going to draw cards
             // it is necessary to tell opponent client first
             // because AfterPlayerDraw must be call after all client update
-            for (var i = 0; i < myPlayerCount; i++)
+            if (!HeadlessFastMode)
             {
-                await SendCardMove(enemyPlayerIndex, new MoveCardInfo()
+                for (var i = 0; i < myPlayerCount; i++)
                 {
-                    Source = new CardLocation() { RowPosition = RowPosition.EnemyDeck },
-                    Target = new CardLocation() { RowPosition = RowPosition.EnemyStay, CardIndex = 0 },
-                    Card = new CardStatus(PlayersFaction[myPlayerIndex])// { IsCardBack = true, DeckFaction = PlayersFaction[enemyPlayerIndex] }
-                });
-                await ClientDelay(400, enemyPlayerIndex);
-                await SendCardMove(enemyPlayerIndex, new MoveCardInfo()
-                {
-                    Source = new CardLocation() { RowPosition = RowPosition.EnemyStay, CardIndex = 0 },
-                    Target = new CardLocation() { RowPosition = RowPosition.EnemyHand, CardIndex = 0 },
-                });
-                await ClientDelay(300, enemyPlayerIndex);
+                    await SendCardMove(enemyPlayerIndex, new MoveCardInfo()
+                    {
+                        Source = new CardLocation() { RowPosition = RowPosition.EnemyDeck },
+                        Target = new CardLocation() { RowPosition = RowPosition.EnemyStay, CardIndex = 0 },
+                        Card = new CardStatus(PlayersFaction[myPlayerIndex])// { IsCardBack = true, DeckFaction = PlayersFaction[enemyPlayerIndex] }
+                    });
+                    await ClientDelay(400, enemyPlayerIndex);
+                    await SendCardMove(enemyPlayerIndex, new MoveCardInfo()
+                    {
+                        Source = new CardLocation() { RowPosition = RowPosition.EnemyStay, CardIndex = 0 },
+                        Target = new CardLocation() { RowPosition = RowPosition.EnemyHand, CardIndex = 0 },
+                    });
+                    await ClientDelay(300, enemyPlayerIndex);
+                }
             }
 
             // tell my client I am going to draw cards
             for (var i = 0; i < myPlayerCount; i++)
             {
-                await SendCardMove(myPlayerIndex, new MoveCardInfo()
+                if (!HeadlessFastMode)
                 {
-                    Source = new CardLocation() { RowPosition = RowPosition.MyDeck },
-                    Target = new CardLocation() { RowPosition = RowPosition.MyStay, CardIndex = 0 },
-                    Card = PlayersDeck[myPlayerIndex].First(filter).Status
-                });
+                    await SendCardMove(myPlayerIndex, new MoveCardInfo()
+                    {
+                        Source = new CardLocation() { RowPosition = RowPosition.MyDeck },
+                        Target = new CardLocation() { RowPosition = RowPosition.MyStay, CardIndex = 0 },
+                        Card = PlayersDeck[myPlayerIndex].First(filter).Status
+                    });
+                }
                 //真实抽的卡只有自己的
                 var drawcard = (await LogicDrawCard(myPlayerIndex, 1, filter)).Single();
                 list.Add(drawcard);
-                await ClientDelay(800, myPlayerIndex);
-                await SendCardMove(myPlayerIndex, new MoveCardInfo()
+                if (!HeadlessFastMode)
                 {
-                    Source = new CardLocation() { RowPosition = RowPosition.MyStay, CardIndex = 0 },
-                    Target = new CardLocation() { RowPosition = RowPosition.MyHand, CardIndex = 0 },
-                });
-                await ClientDelay(300, myPlayerIndex);
+                    await ClientDelay(800, myPlayerIndex);
+                    await SendCardMove(myPlayerIndex, new MoveCardInfo()
+                    {
+                        Source = new CardLocation() { RowPosition = RowPosition.MyStay, CardIndex = 0 },
+                        Target = new CardLocation() { RowPosition = RowPosition.MyHand, CardIndex = 0 },
+                    });
+                    await ClientDelay(300, myPlayerIndex);
+                }
                 //88888888888888888888888888888888888888888888888888888
                 await SendEvent(new AfterPlayerDraw(myPlayerIndex, drawcard, null));
                 await SendOperactionList();
@@ -734,14 +808,18 @@ namespace Cynthia.Card.Server
         {
             if (PlayersDeck[playerIndex].Count <= 0)
                 return;
-            var mulliganStartOperation = Operation.Create(ServerOperationType.MulliganStart, PlayersHandCard[playerIndex].Select(x => x.Status), count);
-            IsPlayersMulligan[playerIndex] = true;
-            if (count > 0)
-                await SendRequestAsync(playerIndex, mulliganStartOperation,
-                    mulliganStartOperation, Operation.Create(ServerOperationType.GetMulliganInfo));
-            else
-                await Players[playerIndex].SendAsync(mulliganStartOperation);
-            PlayerToResendToViewerInfo[playerIndex].Add(mulliganStartOperation);
+            if (!HeadlessFastMode)
+            {
+                var mulliganStartOperation = Operation.Create(ServerOperationType.MulliganStart, PlayersHandCard[playerIndex].Select(x => x.Status), count);
+                IsPlayersMulligan[playerIndex] = true;
+                if (count > 0)
+                    await SendRequestAsync(playerIndex, mulliganStartOperation,
+                        mulliganStartOperation, Operation.Create(ServerOperationType.GetMulliganInfo));
+                else
+                    await SendRecordedOperation(playerIndex, mulliganStartOperation);
+                PlayerToResendToViewerInfo[playerIndex].Add(mulliganStartOperation);
+            }
+            else IsPlayersMulligan[playerIndex] = true;
             await SetMulliganInfo();
             var backList = new List<string>();
             var blackCardPool = new List<GameCard>();
@@ -749,17 +827,31 @@ namespace Cynthia.Card.Server
             {
                 // Register the complete resumable request before transport can flush/suspend.
                 // A reconnect during that await needs the screen, current hand and remaining count.
-                var request = Operation.Create(ServerOperationType.GetMulliganInfo);
-                if (i > 0)
-                    await SendRequestAsync(playerIndex, request,
-                        Operation.Create(ServerOperationType.MulliganStart, PlayersHandCard[playerIndex].Select(x => x.Status).ToList(), count - i), request);
-                else if (_pendingRequests[playerIndex].Count > 0)
-                    // The first request was published with the opening screen. A reconnect
-                    // may have already answered it while that screen's transport was pending.
-                    await Players[playerIndex].SendAsync(request);
-                PlayerToResendToViewerInfo[playerIndex].Add(request);
-                var result = await ReceiveAsync(playerIndex);
-                var mulliganCardIndex = result.Arguments.ToArray()[0].ToType<int>();
+                int mulliganCardIndex;
+                if (!HeadlessFastMode)
+                {
+                    if (Players[playerIndex] is NeuralAIPlayer)
+                        _aisMulligan = (count - i, blackCardPool);
+                    var request = Operation.Create(ServerOperationType.GetMulliganInfo);
+                    if (i > 0)
+                        await SendRequestAsync(playerIndex, request,
+                            Operation.Create(ServerOperationType.MulliganStart, PlayersHandCard[playerIndex].Select(x => x.Status).ToList(), count - i), request);
+                    else if (_pendingRequests[playerIndex].Count > 0)
+                        // The first request was published with the opening screen. A reconnect
+                        // may have already answered it while that screen's transport was pending.
+                        await SendRecordedOperation(playerIndex, request);
+                    PlayerToResendToViewerInfo[playerIndex].Add(request);
+                    var result = await ReceiveAsync(playerIndex);
+                    mulliganCardIndex = result.Arguments.ToArray()[0].ToType<int>();
+                }
+                else
+                {
+                    int handSize = PlayersHandCard[playerIndex].Count;
+                    mulliganCardIndex = _collectorChoose != null
+                        ? await PickCollectorMulligan(playerIndex, count - i, blackCardPool)
+                        : Pick(playerIndex, HeadlessChoice.Mulligan, handSize + 1);
+                    if (mulliganCardIndex == handSize) break;
+                }
                 if (mulliganCardIndex == -1)
                     break;
                 //逻辑处理
@@ -767,16 +859,19 @@ namespace Cynthia.Card.Server
                 mulliganCard.Status.IsReveal = false;
                 //先关掉揭示
                 //当然调度走揭示单位,要给对手说一声啦
-                await Players[AnotherPlayer(playerIndex)].SendAsync
-                (
-                    ServerOperationType.SetCard,
-                    new CardLocation()
-                    {
-                        RowPosition = RowPosition.EnemyHand,
-                        CardIndex = mulliganCardIndex
-                    },
-                    new CardStatus(mulliganCard.Status.DeckFaction)// { IsCardBack = true, DeckFaction = PlayersHandCard[playerIndex][mulliganCardIndex].Status.DeckFaction }
-                );
+                if (!HeadlessFastMode)
+                {
+                    await SendRecordedOperation
+                    (AnotherPlayer(playerIndex),
+                        ServerOperationType.SetCard,
+                        new CardLocation()
+                        {
+                            RowPosition = RowPosition.EnemyHand,
+                            CardIndex = mulliganCardIndex
+                        },
+                        new CardStatus(mulliganCard.Status.DeckFaction)// { IsCardBack = true, DeckFaction = PlayersHandCard[playerIndex][mulliganCardIndex].Status.DeckFaction }
+                    );
+                }
                 //----------------------------------------------------------------------
                 //记录本次黑名单的卡牌Id
                 var bId = mulliganCard.CardInfo().CardId;
@@ -811,9 +906,12 @@ namespace Cynthia.Card.Server
                 var card = (await LogicCardMove(PlayersDeck[playerIndex][0], PlayersHandCard[playerIndex], mulliganCardIndex, autoUpdateDeck: false));
                 await SendEvent(new AfterMulliganDraw(card));
                 //----------------------------------------------------------------------
-                var mulliganDataOperation = Operation.Create(ServerOperationType.MulliganData, mulliganCardIndex, card.Status);
-                await Players[playerIndex].SendAsync(mulliganDataOperation);
-                PlayerToResendToViewerInfo[playerIndex].Add(mulliganDataOperation);
+                if (!HeadlessFastMode)
+                {
+                    var mulliganDataOperation = Operation.Create(ServerOperationType.MulliganData, mulliganCardIndex, card.Status);
+                    await SendRecordedOperation(playerIndex, mulliganDataOperation);
+                    PlayerToResendToViewerInfo[playerIndex].Add(mulliganDataOperation);
+                }
                 //每次调度
                 //立刻推送消息
                 await SendOperactionList();
@@ -828,10 +926,14 @@ namespace Cynthia.Card.Server
                     PlayersDeck[playerIndex].Insert(RNG.Next(PlayersDeck[playerIndex].Count() + 1), card);
                 }
             }
+            AisRecorder?.RecordMulliganEnd(playerIndex);
             //++++++++++++++++++++++++++++++++++++++++
             await ClientDelay(500, playerIndex);
-            await Players[playerIndex].SendAsync(ServerOperationType.MulliganEnd);
-            PlayerToResendToViewerInfo[playerIndex].Add(Operation.Create(ServerOperationType.MulliganEnd));
+            if (!HeadlessFastMode)
+            {
+                await SendRecordedOperation(playerIndex, ServerOperationType.MulliganEnd);
+                PlayerToResendToViewerInfo[playerIndex].Add(Operation.Create(ServerOperationType.MulliganEnd));
+            }
             IsPlayersMulligan[playerIndex] = false;
             await SetMulliganInfo();
             await SetDeckInfo(playerIndex);
@@ -869,7 +971,10 @@ namespace Cynthia.Card.Server
                 )
             ).Select(x => selectList[x]).ToList();
         }
-        public async Task<IList<int>> GetSelectMenuCards(int playerIndex, MenuSelectCardInfo info)
+        public Task<IList<int>> GetSelectMenuCards(int playerIndex, MenuSelectCardInfo info)
+            => GetSelectMenuCards(playerIndex, info, isBid: false);
+
+        private async Task<IList<int>> GetSelectMenuCards(int playerIndex, MenuSelectCardInfo info, bool isBid)
         {
             foreach (var card in info.SelectList)
                 if (!card.IsCardBack && !card.Conceal && card.IsPremium == null)
@@ -878,6 +983,12 @@ namespace Cynthia.Card.Server
             {
                 return new List<int>();
             }
+            if (_collectorChoose != null)
+                return await PickCollectorMany(playerIndex, DecisionKind.Menu, Enumerable.Range(0, info.SelectList.Count).ToList(),
+                    info.SelectCount, info.IsCanOver, DecisionOption.Menu, menu: info, isBid: isBid);
+            if (HeadlessFastMode)
+                return PickMany(playerIndex, HeadlessChoice.Menu, Enumerable.Range(0, info.SelectList.Count).ToList(),
+                    info.SelectCount, info.IsCanOver);
             await SendRequestAsync(playerIndex, Operation.Create(ServerOperationType.SelectMenuCards, info));
             PlayerToResendToViewerInfo[playerIndex].Add(Operation.Create(ServerOperationType.SelectMenuCards, info));
             var selected = (await ReceiveAsync(playerIndex)).Arguments.ToArray()[0].ToType<IList<int>>();
@@ -886,6 +997,12 @@ namespace Cynthia.Card.Server
         }
         public async Task<IList<CardLocation>> GetSelectPlaceCards(int playerIndex, PlaceSelectCardsInfo info)//指示器向边缘扩展格数
         {
+            if (_collectorChoose != null)
+                return await PickCollectorMany(playerIndex, DecisionKind.Place, info.CanSelect.CardsPartToLocation().ToList(),
+                    info.SelectCount, false, DecisionOption.At, placeInfo: info);
+            if (HeadlessFastMode)
+                return PickMany(playerIndex, HeadlessChoice.Place, info.CanSelect.CardsPartToLocation().ToList(),
+                    info.SelectCount, false);
             if (info.CanSelect.CardsPartToLocation().Count() == 0)
             {
                 return new List<CardLocation>();
@@ -896,12 +1013,21 @@ namespace Cynthia.Card.Server
         public async Task<RowPosition> GetSelectRow(int playerIndex, GameCard card, IList<RowPosition> rowPart)//选择排
         {
             if (rowPart.Count == 0) return RowPosition.Banish;
+            if (_collectorChoose != null)
+            {
+                var options = rowPart.Select(row => DecisionOption.Row(row)).ToArray();
+                int index = await PickDecision(playerIndex, DecisionKind.Row, options, source: GetCardLocation(playerIndex, card));
+                return rowPart[index];
+            }
+            if (HeadlessFastMode) return rowPart[Pick(playerIndex, HeadlessChoice.Row, rowPart.Count)];
             await SendRequestAsync(playerIndex, Operation.Create(ServerOperationType.SelectRow, GetCardLocation(playerIndex, card), rowPart));
             return (await ReceiveAsync(playerIndex)).Arguments.ToArray()[0].ToType<RowPosition>();
         }
         public async Task<CardLocation> GetPlayCard(GameCard card, bool isAnother = false)//选择放置一张牌
         {
             var playerIndex = isAnother ? AnotherPlayer(card.PlayerIndex) : card.PlayerIndex;
+            if (_collectorChoose != null) return await PickCollectorLocation(playerIndex, card);
+            if (HeadlessFastMode) return PickLocation(playerIndex, card);
             await SendRequestAsync(playerIndex, Operation.Create(ServerOperationType.PlayCard, GetCardLocation(playerIndex, card)));
             return (await ReceiveAsync(playerIndex)).Arguments.ToArray()[0].ToType<CardLocation>();
         }
@@ -946,10 +1072,13 @@ namespace Cynthia.Card.Server
             var player1SoureRow = (source.PlayerIndex == Player1Index ? source.Status.CardRow : source.Status.CardRow.Mirror());
             var player1TagetRow = ListToRow(Player1Index, target);
             var sourceRowBeforeMove = source.Status.CardRow;
+            var sourceSeatBeforeMove = source.PlayerIndex;
+            var sourceIndexBeforeMove = -1;
             if (!source.Status.CardRow.IsNone())
             {
                 var sourceRow = RowToList(source.PlayerIndex, source.Status.CardRow);
-                sourceRow.RemoveAt(sourceRow.IndexOf(source));
+                sourceIndexBeforeMove = sourceRow.IndexOf(source);
+                sourceRow.RemoveAt(sourceIndexBeforeMove);
             }
             if (targetIndex < 0)
             {
@@ -963,6 +1092,7 @@ namespace Cynthia.Card.Server
             target.Insert(targetIndex, source);
             source.Status.CardRow = ListToRow(WhoRow(target), target);
             source.PlayerIndex = WhoRow(target);
+            AisRecorder?.RecordMove(source, sourceSeatBeforeMove, sourceRowBeforeMove, sourceIndexBeforeMove, targetIndex);
 
             if (autoUpdateCemetery && (player1SoureRow.IsInCemetery() || player1TagetRow.IsInCemetery()))
             {
@@ -1096,20 +1226,23 @@ namespace Cynthia.Card.Server
         }
         public async Task Debug(string msg)
         {
-            await Players[Player1Index].SendAsync(ServerOperationType.Debug, msg);
-            await Players[Player2Index].SendAsync(ServerOperationType.Debug, msg);
+            if (HeadlessFastMode) return;
+            await SendRecordedOperation(Player1Index, ServerOperationType.Debug, msg);
+            await SendRecordedOperation(Player2Index, ServerOperationType.Debug, msg);
         }
         public async Task MessageBox(string msg)
         {
-            await Players[Player1Index].SendAsync(ServerOperationType.MessageBox, msg);
-            await Players[Player2Index].SendAsync(ServerOperationType.MessageBox, msg);
+            if (HeadlessFastMode) return;
+            await SendRecordedOperation(Player1Index, ServerOperationType.MessageBox, msg);
+            await SendRecordedOperation(Player2Index, ServerOperationType.MessageBox, msg);
         }
         public async Task ClientDelay(int millisecondsDelay, int? playerIndex = null)
         {
+            if (HeadlessFastMode) return;
             if (playerIndex == null || playerIndex == Player1Index)
-                await Players[Player1Index].SendAsync(ServerOperationType.ClientDelay, millisecondsDelay);
+                await SendRecordedOperation(Player1Index, ServerOperationType.ClientDelay, millisecondsDelay);
             if (playerIndex == null || playerIndex == Player2Index)
-                await Players[Player2Index].SendAsync(ServerOperationType.ClientDelay, millisecondsDelay);
+                await SendRecordedOperation(Player2Index, ServerOperationType.ClientDelay, millisecondsDelay);
             // await ClientDelay(millisecondsDelay);
         }
         public GameCardsPart GetGameCardsPart(int playerIndex, Func<GameCard, bool> filter, SelectModeType selectMode = SelectModeType.All)
@@ -1206,8 +1339,9 @@ namespace Cynthia.Card.Server
         //----------------------------------------------------------------------------------------------
         public async Task SetAllInfo()
         {
-            var task1 = Players[Player1Index].SendAsync(ServerOperationType.SetAllInfo, GetAllInfo(TwoPlayer.Player1));
-            var task2 = Players[Player2Index].SendAsync(ServerOperationType.SetAllInfo, GetAllInfo(TwoPlayer.Player2));
+            if (HeadlessFastMode) return;
+            var task1 = SendRecordedOperation(Player1Index, ServerOperationType.SetAllInfo, GetAllInfo(TwoPlayer.Player1));
+            var task2 = SendRecordedOperation(Player2Index, ServerOperationType.SetAllInfo, GetAllInfo(TwoPlayer.Player2));
             // Send spectator-specific info to all viewers (shows both players' hands)
             var spectatorTasks = ViewList.Select(viewer => viewer.SendAsync(ServerOperationType.SetAllInfo, GetAllInfoForSpectator()));
             await Task.WhenAll(new[] { task1, task2 }.Concat(spectatorTasks));
@@ -1220,20 +1354,23 @@ namespace Cynthia.Card.Server
 
         public Task SetDeckInfo(int playerIndex)
         {
+            if (HeadlessFastMode) return Task.CompletedTask;
             var deck = GetDeckInfo(playerIndex);
             var operation = playerIndex == Player1Index ? ServerOperationType.SetMyDeck : ServerOperationType.SetEnemyDeck;
-            return Task.WhenAll(new[] { Players[playerIndex].SendAsync(ServerOperationType.SetMyDeck, deck) }
+            return Task.WhenAll(new[] { SendRecordedOperation(playerIndex, ServerOperationType.SetMyDeck, deck) }
                 .Concat(ViewList.Select(viewer => viewer.SendAsync(operation, deck))));
         }
-        public Task SetDeckInfo() => Task.WhenAll(SetDeckInfo(Player1Index), SetDeckInfo(Player2Index));
+        public Task SetDeckInfo() => HeadlessFastMode ? Task.CompletedTask : Task.WhenAll(SetDeckInfo(Player1Index), SetDeckInfo(Player2Index));
         public Task SetCemeteryInfo(int playerIndex)
         {
-            var player1Task = Players[playerIndex].SendAsync(ServerOperationType.SetMyCemetery, PlayersCemetery[playerIndex].Select(x => x.Status));
-            var player2Task = Players[AnotherPlayer(playerIndex)].SendAsync(ServerOperationType.SetEnemyCemetery, PlayersCemetery[playerIndex].Select(x => x.Status));
+            if (HeadlessFastMode) return Task.CompletedTask;
+            var player1Task = SendRecordedOperation(playerIndex, ServerOperationType.SetMyCemetery, PlayersCemetery[playerIndex].Select(x => x.Status));
+            var player2Task = SendRecordedOperation(AnotherPlayer(playerIndex), ServerOperationType.SetEnemyCemetery, PlayersCemetery[playerIndex].Select(x => x.Status));
             return Task.WhenAll(player1Task, player2Task);
         }
         public async Task SetCemeteryInfo()
         {
+            if (HeadlessFastMode) return;
             var player1Task = SetCemeteryInfo(Player1Index);
             var player2Task = SetCemeteryInfo(Player2Index);
             // Send cemetery info to all spectators
@@ -1246,52 +1383,60 @@ namespace Cynthia.Card.Server
         }
         public Task SetGameInfo()
         {
-            var player1Task = Players[Player1Index].SendAsync(ServerOperationType.SetGameInfo, GetGameInfo(TwoPlayer.Player1));
-            var player2Task = Players[Player2Index].SendAsync(ServerOperationType.SetGameInfo, GetGameInfo(TwoPlayer.Player2));
+            if (HeadlessFastMode) return Task.CompletedTask;
+            var player1Task = SendRecordedOperation(Player1Index, ServerOperationType.SetGameInfo, GetGameInfo(TwoPlayer.Player1));
+            var player2Task = SendRecordedOperation(Player2Index, ServerOperationType.SetGameInfo, GetGameInfo(TwoPlayer.Player2));
             return Task.WhenAll(player1Task, player2Task);
         }
         public Task SetCardsInfo()
         {
-            var player1Task = Players[Player1Index].SendAsync(ServerOperationType.SetCardsInfo, GetCardsInfo(TwoPlayer.Player1));
-            var player2Task = Players[Player2Index].SendAsync(ServerOperationType.SetCardsInfo, GetCardsInfo(TwoPlayer.Player2));
+            if (HeadlessFastMode) return Task.CompletedTask;
+            var player1Task = SendRecordedOperation(Player1Index, ServerOperationType.SetCardsInfo, GetCardsInfo(TwoPlayer.Player1));
+            var player2Task = SendRecordedOperation(Player2Index, ServerOperationType.SetCardsInfo, GetCardsInfo(TwoPlayer.Player2));
             // Send spectator-specific info to all viewers (shows both players' hands)
             var spectatorTasks = ViewList.Select(viewer => viewer.SendAsync(ServerOperationType.SetCardsInfo, GetCardsInfoForSpectator()));
             return Task.WhenAll(new[] { player1Task, player2Task }.Concat(spectatorTasks));
         }
         public Task SetPointInfo()
         {
-            var player1Task = Players[Player1Index].SendAsync(ServerOperationType.SetPointInfo, GetPointInfo(TwoPlayer.Player1));
-            var player2Task = Players[Player2Index].SendAsync(ServerOperationType.SetPointInfo, GetPointInfo(TwoPlayer.Player2));
+            if (HeadlessFastMode) return Task.CompletedTask;
+            var player1Task = SendRecordedOperation(Player1Index, ServerOperationType.SetPointInfo, GetPointInfo(TwoPlayer.Player1));
+            var player2Task = SendRecordedOperation(Player2Index, ServerOperationType.SetPointInfo, GetPointInfo(TwoPlayer.Player2));
             return Task.WhenAll(player1Task, player2Task);
         }
         public Task SetCountInfo()
         {
-            var player1Task = Players[Player1Index].SendAsync(ServerOperationType.SetCountInfo, GetCountInfo(TwoPlayer.Player1));
-            var player2Task = Players[Player2Index].SendAsync(ServerOperationType.SetCountInfo, GetCountInfo(TwoPlayer.Player2));
+            if (HeadlessFastMode) return Task.CompletedTask;
+            var player1Task = SendRecordedOperation(Player1Index, ServerOperationType.SetCountInfo, GetCountInfo(TwoPlayer.Player1));
+            var player2Task = SendRecordedOperation(Player2Index, ServerOperationType.SetCountInfo, GetCountInfo(TwoPlayer.Player2));
             return Task.WhenAll(player1Task, player2Task);
         }
         public Task SetPassInfo()
         {
-            var player1Task = Players[Player1Index].SendAsync(ServerOperationType.SetPassInfo, GetPassInfo(TwoPlayer.Player1));
-            var player2Task = Players[Player2Index].SendAsync(ServerOperationType.SetPassInfo, GetPassInfo(TwoPlayer.Player2));
+            if (HeadlessFastMode) return Task.CompletedTask;
+            var player1Task = SendRecordedOperation(Player1Index, ServerOperationType.SetPassInfo, GetPassInfo(TwoPlayer.Player1));
+            var player2Task = SendRecordedOperation(Player2Index, ServerOperationType.SetPassInfo, GetPassInfo(TwoPlayer.Player2));
             return Task.WhenAll(player1Task, player2Task);
         }
         public Task SetMulliganInfo()
         {
-            var player1Task = Players[Player1Index].SendAsync(ServerOperationType.SetMulliganInfo, GetMulliganInfo(TwoPlayer.Player1));
-            var player2Task = Players[Player2Index].SendAsync(ServerOperationType.SetMulliganInfo, GetMulliganInfo(TwoPlayer.Player2));
+            if (HeadlessFastMode) return Task.CompletedTask;
+            var player1Task = SendRecordedOperation(Player1Index, ServerOperationType.SetMulliganInfo, GetMulliganInfo(TwoPlayer.Player1));
+            var player2Task = SendRecordedOperation(Player2Index, ServerOperationType.SetMulliganInfo, GetMulliganInfo(TwoPlayer.Player2));
             return Task.WhenAll(player1Task, player2Task);
         }
         public Task SetWinCountInfo()
         {
-            var player1Task = Players[Player1Index].SendAsync(ServerOperationType.SetWinCountInfo, GetWinCountInfo(TwoPlayer.Player1));
-            var player2Task = Players[Player2Index].SendAsync(ServerOperationType.SetWinCountInfo, GetWinCountInfo(TwoPlayer.Player2));
+            if (HeadlessFastMode) return Task.CompletedTask;
+            var player1Task = SendRecordedOperation(Player1Index, ServerOperationType.SetWinCountInfo, GetWinCountInfo(TwoPlayer.Player1));
+            var player2Task = SendRecordedOperation(Player2Index, ServerOperationType.SetWinCountInfo, GetWinCountInfo(TwoPlayer.Player2));
             return Task.WhenAll(player1Task, player2Task);
         }
         public Task SetNameInfo()
         {
-            var player1Task = Players[Player1Index].SendAsync(ServerOperationType.SetNameInfo, GetNameInfo(TwoPlayer.Player1));
-            var player2Task = Players[Player2Index].SendAsync(ServerOperationType.SetNameInfo, GetNameInfo(TwoPlayer.Player2));
+            if (HeadlessFastMode) return Task.CompletedTask;
+            var player1Task = SendRecordedOperation(Player1Index, ServerOperationType.SetNameInfo, GetNameInfo(TwoPlayer.Player1));
+            var player2Task = SendRecordedOperation(Player2Index, ServerOperationType.SetNameInfo, GetNameInfo(TwoPlayer.Player2));
             return Task.WhenAll(player1Task, player2Task);
         }
         //---------------------------------------------------------
@@ -1564,44 +1709,49 @@ namespace Cynthia.Card.Server
         //--------------------------------------
         public Task ShowWeatherApply(int playerIndex, RowPosition row, RowStatus type)
         {
-            return Task.WhenAll(Players[playerIndex].SendAsync(ServerOperationType.ShowWeatherApply, row, type),
-                                Players[AnotherPlayer(playerIndex)].SendAsync(ServerOperationType.ShowWeatherApply, row.Mirror(), type));
+            if (HeadlessFastMode) return Task.CompletedTask;
+            return Task.WhenAll(SendRecordedOperation(playerIndex, ServerOperationType.ShowWeatherApply, row, type),
+                                SendRecordedOperation(AnotherPlayer(playerIndex), ServerOperationType.ShowWeatherApply, row.Mirror(), type));
         }
         public Task SendCardOn(int playerIndex, CardLocation location)
         {
+            if (HeadlessFastMode) return Task.CompletedTask;
             if (!location.RowPosition.IsOnRow()) return Task.CompletedTask;
-            return Players[playerIndex].SendAsync
-            (
+            return SendRecordedOperation
+            (playerIndex,
                 ServerOperationType.CardOn,
                 location
             );
         }
         public Task SendCardDown(int playerIndex, CardLocation location)
         {
+            if (HeadlessFastMode) return Task.CompletedTask;
             if (!location.RowPosition.IsOnRow()) return Task.CompletedTask;
-            return Players[playerIndex].SendAsync
-            (
+            return SendRecordedOperation
+            (playerIndex,
                 ServerOperationType.CardDown,
                 location
             );
         }
         public Task SendCardMove(int playerIndex, MoveCardInfo info)
         {
-            return Players[playerIndex].SendAsync
-            (
+            if (HeadlessFastMode) return Task.CompletedTask;
+            return SendRecordedOperation
+            (playerIndex,
                 ServerOperationType.CardMove,
                 info
             );
         }
         public async Task SendSetCard(int playerIndex, GameCard card)//更新某个玩家的一个卡牌
         {
+            if (HeadlessFastMode) return;
             // await Debug("刷新了卡牌设置");
             // await Debug($"卡牌名称是:{card.Status.Name},生命状态是:{card.Status.HealthStatus}");
             //如果处于敌方场地
             var isBack = (card.Status.CardRow.IsOnPlace() && card.Status.Conceal) || (card.PlayerIndex != playerIndex && card.Status.CardRow.IsOnStay() && card.Status.IsConcealCard);
             if (card.PlayerIndex != playerIndex) isBack |= (card.Status.CardRow.IsInHand() && (!card.Status.IsReveal));
-            await Players[playerIndex].SendAsync
-            (
+            await SendRecordedOperation
+            (playerIndex,
                 ServerOperationType.SetCard,
                 GetCardLocation(playerIndex, card),
                 isBack ?
@@ -1612,6 +1762,7 @@ namespace Cynthia.Card.Server
 
         private Task SendSpectatorSetCard(GameCard card)
         {
+            if (HeadlessFastMode) return Task.CompletedTask;
             // SetCard is indexed into board/hand/stay/leader rows, never deck or banish.
             if (!card.Status.CardRow.IsOnRow()) return Task.CompletedTask;
             var location = GetCardLocation(Player1Index, card);
@@ -1621,6 +1772,7 @@ namespace Cynthia.Card.Server
 
         private async Task SynchronizeSpectatorHand(GameCard card)
         {
+            if (HeadlessFastMode) return;
             if (!card.Status.CardRow.IsInHand()) return;
             // The forwarded move/create must reach viewers before replacing its hidden payload.
             await SendOperactionList();
@@ -1629,21 +1781,24 @@ namespace Cynthia.Card.Server
 
         public async Task ShowCardMove(CardLocation location, GameCard card, bool refresh = true, bool refreshPoint = false, bool isShowEnemyBack = false, bool autoUpdateCemetery = true, bool autoUpdateDeck = true)
         {
-            var isFromHide = card.Status.CardRow.IsInBack();
-            var isShowPlayerIndexBack = (!location.RowPosition.IsMyRow() && isShowEnemyBack) || card.Status.Conceal;
-            var isShowAnotherPlayerBack = (location.RowPosition.IsMyRow() && isShowEnemyBack) || card.Status.Conceal || (card.Status.IsConcealCard && !location.RowPosition.IsOnPlace());
-            await SendCardMove(card.PlayerIndex, new MoveCardInfo()
+            if (!HeadlessFastMode)
             {
-                Source = GetCardLocation(card.PlayerIndex, card),
-                Target = location,
-                Card = isShowPlayerIndexBack ? card.Status.CreateBackCard() : (refresh ? ((card.TagetIsShowBack(location, card.PlayerIndex, card.PlayerIndex)) ? card.Status.CreateBackCard() : card.Status) : (isFromHide ? card.Status.CreateBackCard() : null))
-            });
-            await SendCardMove(AnotherPlayer(card.PlayerIndex), new MoveCardInfo()
-            {
-                Source = GetCardLocation(AnotherPlayer(card.PlayerIndex), card),
-                Target = new CardLocation() { RowPosition = location.RowPosition.Mirror(), CardIndex = location.CardIndex },
-                Card = isShowAnotherPlayerBack ? card.Status.CreateBackCard() : (refresh ? (card.TagetIsShowBack(location, card.PlayerIndex, AnotherPlayer(card.PlayerIndex)) ? card.Status.CreateBackCard() : card.Status) : (isFromHide ? card.Status.CreateBackCard() : null))
-            });
+                var isFromHide = card.Status.CardRow.IsInBack();
+                var isShowPlayerIndexBack = (!location.RowPosition.IsMyRow() && isShowEnemyBack) || card.Status.Conceal;
+                var isShowAnotherPlayerBack = (location.RowPosition.IsMyRow() && isShowEnemyBack) || card.Status.Conceal || (card.Status.IsConcealCard && !location.RowPosition.IsOnPlace());
+                await SendCardMove(card.PlayerIndex, new MoveCardInfo()
+                {
+                    Source = GetCardLocation(card.PlayerIndex, card),
+                    Target = location,
+                    Card = isShowPlayerIndexBack ? card.Status.CreateBackCard() : (refresh ? ((card.TagetIsShowBack(location, card.PlayerIndex, card.PlayerIndex)) ? card.Status.CreateBackCard() : card.Status) : (isFromHide ? card.Status.CreateBackCard() : null))
+                });
+                await SendCardMove(AnotherPlayer(card.PlayerIndex), new MoveCardInfo()
+                {
+                    Source = GetCardLocation(AnotherPlayer(card.PlayerIndex), card),
+                    Target = new CardLocation() { RowPosition = location.RowPosition.Mirror(), CardIndex = location.CardIndex },
+                    Card = isShowAnotherPlayerBack ? card.Status.CreateBackCard() : (refresh ? (card.TagetIsShowBack(location, card.PlayerIndex, AnotherPlayer(card.PlayerIndex)) ? card.Status.CreateBackCard() : card.Status) : (isFromHide ? card.Status.CreateBackCard() : null))
+                });
+            }
             //var row = RowToList(card.PlayerIndex, card.Status.CardRow);
             var target = RowToList(card.PlayerIndex, location.RowPosition);
             await LogicCardMove(card, target, location.CardIndex, autoUpdateCemetery, autoUpdateDeck);
@@ -1655,6 +1810,7 @@ namespace Cynthia.Card.Server
 
         public async Task ShowSetCard(GameCard card)//更新敌我的一个卡牌
         {
+            if (HeadlessFastMode) return;
             // Off-board views cache complete zone snapshots, not SetCard updates.
             // Use their existing visibility-aware messages after status changes.
             if (card.Status.CardRow.IsInCemetery())
@@ -1673,23 +1829,26 @@ namespace Cynthia.Card.Server
         }
         public async Task ShowCardDown(GameCard card)//落下
         {
+            if (HeadlessFastMode) return;
             if (!card.Status.CardRow.IsOnRow()) return;
-            var task1 = Players[card.PlayerIndex].SendAsync(ServerOperationType.CardDown, GetCardLocation(card.PlayerIndex, card));
-            var task2 = Players[AnotherPlayer(card.PlayerIndex)].SendAsync(ServerOperationType.CardDown,
+            var task1 = SendRecordedOperation(card.PlayerIndex, ServerOperationType.CardDown, GetCardLocation(card.PlayerIndex, card));
+            var task2 = SendRecordedOperation(AnotherPlayer(card.PlayerIndex), ServerOperationType.CardDown,
                 GetCardLocation(AnotherPlayer(card.PlayerIndex), card));
             await Task.WhenAll(task1, task2);
         }
         public async Task ShowCardOn(GameCard card)//抬起
         {
+            if (HeadlessFastMode) return;
             if (!card.Status.CardRow.IsOnRow()) return;
-            var task1 = Players[card.PlayerIndex].SendAsync(ServerOperationType.CardOn, GetCardLocation(card.PlayerIndex, card));
-            var task2 = Players[AnotherPlayer(card.PlayerIndex)].SendAsync(ServerOperationType.CardOn,
+            var task1 = SendRecordedOperation(card.PlayerIndex, ServerOperationType.CardOn, GetCardLocation(card.PlayerIndex, card));
+            var task2 = SendRecordedOperation(AnotherPlayer(card.PlayerIndex), ServerOperationType.CardOn,
                 GetCardLocation(AnotherPlayer(card.PlayerIndex), card));
             await Task.WhenAll(task1, task2);
         }
         //
         public Task ShowCardNumberChange(GameCard card, int num, NumberType type = NumberType.Normal)
         {
+            if (HeadlessFastMode) return Task.CompletedTask;
             return Task.WhenAll
             (
                 SendCardNumberChange(Player1Index, card, num, type),
@@ -1698,11 +1857,12 @@ namespace Cynthia.Card.Server
         }
         public Task SendCardNumberChange(int playerIndex, GameCard card, int num, NumberType type = NumberType.Normal)
         {
+            if (HeadlessFastMode) return Task.CompletedTask;
 
             if (card.IsShowBack(playerIndex) && !(type == NumberType.Countdown && playerIndex == card.PlayerIndex) && !card.Status.CardRow.IsInCemetery() && !(card.Status.CardRow.IsInDeck() && card.PlayerIndex == playerIndex))
                 return Task.CompletedTask;
-            return Players[playerIndex].SendAsync
-                (
+            return SendRecordedOperation
+                (playerIndex,
                     ServerOperationType.ShowCardNumberChange,
                     GetCardLocation(playerIndex, card),
                     num,
@@ -1712,10 +1872,11 @@ namespace Cynthia.Card.Server
         //--
         public Task SendBullet(int playerIndex, GameCard source, GameCard target, BulletType type)
         {
+            if (HeadlessFastMode) return Task.CompletedTask;
             if (source.IsShowBack(playerIndex) || target.IsShowBack(playerIndex))
                 return Task.CompletedTask;
-            return Players[playerIndex].SendAsync
-            (
+            return SendRecordedOperation
+            (playerIndex,
                 ServerOperationType.ShowBullet,
                 GetCardLocation(playerIndex, source),
                 GetCardLocation(playerIndex, target),
@@ -1724,6 +1885,7 @@ namespace Cynthia.Card.Server
         }
         public Task ShowBullet(GameCard source, GameCard target, BulletType type)
         {
+            if (HeadlessFastMode) return Task.CompletedTask;
             return Task.WhenAll
             (
                 SendBullet(Player1Index, source, target, type),
@@ -1733,8 +1895,9 @@ namespace Cynthia.Card.Server
         //
         public Task SendCardIconEffect(int playerIndex, GameCard card, CardIconEffectType type)
         {
-            return Players[playerIndex].SendAsync
-            (
+            if (HeadlessFastMode) return Task.CompletedTask;
+            return SendRecordedOperation
+            (playerIndex,
                 ServerOperationType.ShowCardIconEffect,
                 GetCardLocation(playerIndex, card),
                 type
@@ -1742,6 +1905,7 @@ namespace Cynthia.Card.Server
         }
         public Task ShowCardIconEffect(GameCard card, CardIconEffectType type)
         {
+            if (HeadlessFastMode) return Task.CompletedTask;
             return Task.WhenAll
             (
                 SendCardIconEffect(Player1Index, card, type),
@@ -1751,8 +1915,9 @@ namespace Cynthia.Card.Server
         //
         public Task SendCardBreakEffect(int playerIndex, GameCard card, CardBreakEffectType type)
         {
-            return Players[playerIndex].SendAsync
-            (
+            if (HeadlessFastMode) return Task.CompletedTask;
+            return SendRecordedOperation
+            (playerIndex,
                 ServerOperationType.ShowCardBreakEffect,
                 GetCardLocation(playerIndex, card),
                 type
@@ -1760,6 +1925,7 @@ namespace Cynthia.Card.Server
         }
         public Task ShowCardBreakEffect(GameCard card, CardBreakEffectType type)
         {
+            if (HeadlessFastMode) return Task.CompletedTask;
             return Task.WhenAll
             (
                 SendCardBreakEffect(Player1Index, card, type),
@@ -1769,6 +1935,7 @@ namespace Cynthia.Card.Server
         //----------------------------------------------------------------------------------------------
         public Task SendGameResult(int playerIndex, GameStatus coerceResult = GameStatus.None)//是否强制指定比赛结果
         {
+            if (HeadlessFastMode) return Task.CompletedTask;
             var myPlayerIndex = playerIndex;
             var enemyPlayerIndex = AnotherPlayer(playerIndex);
             //---
@@ -1780,7 +1947,7 @@ namespace Cynthia.Card.Server
             if (PlayersWinCount[myPlayerIndex] < PlayersWinCount[enemyPlayerIndex])
                 result = 2;
             //---
-            return Players[myPlayerIndex].SendAsync(ServerOperationType.GameEnd, new GameResultInfomation
+            return SendRecordedOperation(myPlayerIndex, ServerOperationType.GameEnd, new GameResultInfomation
             (
                 Players[myPlayerIndex].PlayerName,
                 Players[enemyPlayerIndex].PlayerName,
@@ -1810,7 +1977,19 @@ namespace Cynthia.Card.Server
         }
 
         public GwentServerGame(Player player1, Player player2, GwentCardDataService gwentCardTypeService, Action<GameResult> gameResultEvent, bool isSpecial = false, string matchId = null)
+            : this(player1, player2, gwentCardTypeService, gameResultEvent, isSpecial, matchId, null, null, 0)
         {
+        }
+
+        private GwentServerGame(Player player1, Player player2, GwentCardDataService gwentCardTypeService,
+            Action<GameResult> gameResultEvent, bool isSpecial, string matchId, int? seed,
+            Func<int, HeadlessChoice, int, int> choose, int maxSteps,
+            Func<Decision, Task<int>> collectorChoose = null, int? collectorFirstMover = null)
+        {
+            _choose = choose;
+            _collectorChoose = collectorChoose;
+            _collectorFirstMover = collectorFirstMover;
+            _maxSteps = maxSteps;
             dailyMatchId = string.IsNullOrWhiteSpace(matchId) ? Guid.NewGuid().ToString("N") : matchId;
             Random rnd = new Random();
             if (isSpecial && rnd.Next(0, 2) == 0)
@@ -1822,7 +2001,7 @@ namespace Cynthia.Card.Server
             }
             GameResultEvent = gameResultEvent;
             _gwentCardTypeService = gwentCardTypeService;
-            _randomSeed = (int)DateTime.UtcNow.Ticks;
+            _randomSeed = seed ?? (int)DateTime.UtcNow.Ticks;
             RNG = new Random(_randomSeed);
             PlayerBaseDeck[Player1Index] = player1.Deck.ToGameDeck();
             PlayerBaseDeck[Player2Index] = player2.Deck.ToGameDeck();
@@ -1907,6 +2086,7 @@ namespace Cynthia.Card.Server
             .ToList();
             ApplyDeckVersions(player1, Player1Index);
             ApplyDeckVersions(player2, Player2Index);
+            if (player2 is NeuralAIPlayer ai) ai.Choices = this;
         }
 
         private void ApplyDeckVersions(Player player, int index)
@@ -1974,6 +2154,10 @@ namespace Cynthia.Card.Server
         }
         public async Task<GameCard> CreateCard(string cardId, int playerIndex, CardLocation position, bool sendEvent, Action<CardStatus> setting = null, GameCard source = null)
         {
+            // Random placement returns null when every row is full. Preserve the
+            // same no-creation result as a direct attempt on a full row.
+            if (position == null && SimulationPlacement.NoSpace(this, playerIndex, source?.Status.CardId ?? cardId))
+                return null;
             //定位到这一排
             var row = RowToList(playerIndex, position.RowPosition);
             if (position.RowPosition.IsOnPlace() && row.Count >= RowMaxCount)
@@ -1989,17 +2173,20 @@ namespace Cynthia.Card.Server
             //将创造的卡以不显示的方式移动到目标位置!
             await LogicCardMove(creatCard, row, position.CardIndex);
             //发送信息,显示创造的卡
-            if (position.RowPosition.IsMyRow())
+            if (!HeadlessFastMode)
             {
-                await Players[playerIndex].SendAsync(ServerOperationType.CreateCard, creatCard.Status, creatCard.GetLocation());
-                await Players[AnotherPlayer(playerIndex)].SendAsync(ServerOperationType.CreateCard,
-                ((creatCard.IsShowBack(AnotherPlayer(playerIndex))) ? creatCard.Status.CreateBackCard() : creatCard.Status), creatCard.GetLocation().Mirror());
-            }
-            else
-            {
-                await Players[playerIndex].SendAsync(ServerOperationType.CreateCard, creatCard.Status, creatCard.GetLocation().Mirror());
-                await Players[AnotherPlayer(playerIndex)].SendAsync(ServerOperationType.CreateCard,
-                ((creatCard.IsShowBack(AnotherPlayer(playerIndex))) ? creatCard.Status.CreateBackCard() : creatCard.Status), creatCard.GetLocation());
+                if (position.RowPosition.IsMyRow())
+                {
+                    await SendRecordedOperation(playerIndex, ServerOperationType.CreateCard, creatCard.Status, creatCard.GetLocation());
+                    await SendRecordedOperation(AnotherPlayer(playerIndex), ServerOperationType.CreateCard,
+                    ((creatCard.IsShowBack(AnotherPlayer(playerIndex))) ? creatCard.Status.CreateBackCard() : creatCard.Status), creatCard.GetLocation().Mirror());
+                }
+                else
+                {
+                    await SendRecordedOperation(playerIndex, ServerOperationType.CreateCard, creatCard.Status, creatCard.GetLocation().Mirror());
+                    await SendRecordedOperation(AnotherPlayer(playerIndex), ServerOperationType.CreateCard,
+                    ((creatCard.IsShowBack(AnotherPlayer(playerIndex))) ? creatCard.Status.CreateBackCard() : creatCard.Status), creatCard.GetLocation());
+                }
             }
             await AddTask(async () =>
             {
@@ -2057,6 +2244,8 @@ namespace Cynthia.Card.Server
         //发送事件时
         public async Task<TEvent> SendEvent<TEvent>(TEvent @event) where TEvent : Event
         {
+            if (HeadlessFastMode) ObserveHeadlessEvent(@event);
+            else AisRecorder?.RecordEvent(@event);
             //卡牌
             async Task task()
             {
@@ -2074,6 +2263,7 @@ namespace Cynthia.Card.Server
                 {
                     await row.Effects.RaiseEvent(@event);
                 }
+                AisRecorder?.RecordEventApplied(@event);
             }
 
             //如果事件列表处于执行中途
@@ -2114,7 +2304,20 @@ namespace Cynthia.Card.Server
                 throw new OperationCanceledException("Game has ended.");
             var result = await input;
             SetPendingRequest(playerIndex);
+            AisRecorder?.RecordInput(playerIndex, result);
             return result;
+        }
+
+        private Task SendRecordedOperation(int seat, ServerOperationType type, params object[] arguments)
+        {
+            if (AisRecorder == null) return Players[seat].SendAsync(type, arguments);
+            return SendRecordedOperation(seat, Operation.Create(type, arguments));
+        }
+
+        private Task SendRecordedOperation(int seat, Operation<ServerOperationType> operation)
+        {
+            AisRecorder?.RecordOperation(seat, operation);
+            return Players[seat].SendAsync(operation);
         }
 
         private void SetPendingRequest(int playerIndex, params Operation<ServerOperationType>[] operations)
@@ -2132,7 +2335,7 @@ namespace Cynthia.Card.Server
             params Operation<ServerOperationType>[] pending)
         {
             SetPendingRequest(playerIndex, pending.Length == 0 ? new[] { operation } : pending);
-            await Players[playerIndex].SendAsync(operation);
+            await SendRecordedOperation(playerIndex, operation);
         }
 
         // Bring a reconnected player's client back to the current game state
@@ -2158,6 +2361,8 @@ namespace Cynthia.Card.Server
                 pending = _pendingRequests[playerIndex].ToList();
             }
             snapshot.AddRange(pending);
+            if (AisRecorder != null)
+                foreach (var operation in snapshot) AisRecorder.RecordOperation(playerIndex, operation);
             player.ReplaceOperationList(snapshot);
             await player.SendOperactionList();
             return true;
@@ -2165,17 +2370,20 @@ namespace Cynthia.Card.Server
 
         public Task SendMessageBox(int playerIndex, string msg)
         {
-            return Players[playerIndex].SendAsync(ServerOperationType.MessageBox, msg);
+            if (HeadlessFastMode) return Task.CompletedTask;
+            return SendRecordedOperation(playerIndex, ServerOperationType.MessageBox, msg);
         }
 
         // A message without an OK button that closes itself after a few seconds, optionally with a timer bar
         public Task SendMessageBoxAutoClose(int playerIndex, string msg, int seconds, bool showTimer = false)
         {
-            return Players[playerIndex].SendAsync(ServerOperationType.MessageBoxAutoClose, msg, seconds, showTimer);
+            if (HeadlessFastMode) return Task.CompletedTask;
+            return SendRecordedOperation(playerIndex, ServerOperationType.MessageBoxAutoClose, msg, seconds, showTimer);
 
         }
         public async Task SendOperactionList()
         {
+            if (HeadlessFastMode) return;
             if (Players[Player1Index] is ClientPlayer)
             {
                 await ((ClientPlayer)Players[Player1Index]).SendOperactionList();
@@ -2193,6 +2401,7 @@ namespace Cynthia.Card.Server
 
         public Task AddTask(params Func<Task>[] task)
         {
+            if (HeadlessFastMode) CheckHeadlessBudget();
             return OperactionList.AddLast(task);
         }
 
@@ -2239,6 +2448,7 @@ namespace Cynthia.Card.Server
 
         private bool JoinViewListCore(Viewer viewer)
         {
+            if (HeadlessFastMode || Players[Player2Index] is NeuralAIPlayer) return false;
             if (ViewList.All(x => x.CurrentUser.UserName != viewer.CurrentUser.UserName))
             {
                 ViewList.Add(viewer);

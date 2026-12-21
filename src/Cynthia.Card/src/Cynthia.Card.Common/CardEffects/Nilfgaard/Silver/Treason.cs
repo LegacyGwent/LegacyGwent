@@ -10,9 +10,9 @@ namespace Cynthia.Card
         public Treason(GameCard card) : base(card) { }
         public override async Task<int> CardUseEffect()
         {
-            bool row1 = Game.PlayersPlace[AnotherPlayer][0].IgnoreConcealAndDead().Count > 1;
-            bool row2 = Game.PlayersPlace[AnotherPlayer][1].IgnoreConcealAndDead().Count > 1;
-            bool row3 = Game.PlayersPlace[AnotherPlayer][2].IgnoreConcealAndDead().Count > 1;
+            bool row1 = DuelTargetRows.HasPair(Game, AnotherPlayer, 0, Card.Status.CardId);
+            bool row2 = DuelTargetRows.HasPair(Game, AnotherPlayer, 1, Card.Status.CardId);
+            bool row3 = DuelTargetRows.HasPair(Game, AnotherPlayer, 2, Card.Status.CardId);
 
             if (!(row1 || row2 || row3))
             {

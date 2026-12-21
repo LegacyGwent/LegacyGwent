@@ -1,0 +1,41 @@
+@inject SiteTextService Text
+
+@if (Stats == null)
+{
+    <span class="aitest-ais-muted">—</span>
+}
+else if (Stats.Defeaters.Count == 0)
+{
+    <span class="aitest-ais-muted">@Text["AisNoDefeaters"]</span>
+}
+else
+{
+    @if (Compact)
+    {
+        <small class="aitest-ais-muted">@Text.Format("AisDefeaterCount", Stats.Defeaters.Count)</small>
+    }
+    <div class="aitest-ais-defeaters @(Compact ? "is-compact" : "")"
+         tabindex="@(Compact && Stats.Defeaters.Count > 3 ? "0" : null)" aria-label="@Text["AisDefeaters"]">
+        <ul class="aitest-ais-defeater-list">
+            @foreach (var player in Stats.Defeaters)
+            {
+                <li>
+                    <div class="aitest-ais-defeater-heading">
+                        <strong>@(string.IsNullOrWhiteSpace(player.PlayerName) ? Text["UnknownPlayer"] : player.PlayerName)</strong>
+                        @if (player.IsFirstDefeater)
+                        {
+                            <span class="aitest-badge">@Text["AisFirstDefeater"]</span>
+                        }
+                        <span>@Text.Format("AisVictories", player.Wins)</span>
+                    </div>
+                    <small>@Text["AisFirstVictory"] <time datetime="@player.FirstKillUtc.ToString("O")">@AisBoard.FormatTime(player.FirstKillUtc)</time></small>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    [Parameter] public AisAiStats Stats { get; set; }
+    [Parameter] public bool Compact { get; set; }
+}

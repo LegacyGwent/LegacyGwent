@@ -11,7 +11,9 @@ namespace Cynthia.Card
 		public override async Task<int> CardPlayEffect(bool isSpying,bool isReveal)
 		{
 			//从我方墓地列出铜色/银色“特殊”牌
-            var list = Game.PlayersCemetery[PlayerIndex].Where(x => ((x.Status.Group == Group.Copper)||(x.Status.Group == Group.Silver)) && x.CardInfo().CardType == CardType.Special ).Mess();
+            var candidates = Game.PlayersCemetery[PlayerIndex].Where(x => ((x.Status.Group == Group.Copper)||(x.Status.Group == Group.Silver)) && x.CardInfo().CardType == CardType.Special );
+            var list = Game is IGameExecutionOptions { HeadlessFastMode: true }
+                ? candidates.Mess(Game.RNG).ToList() : candidates.Mess();
             if (list.Count() == 0)
             {
                 return 0;

@@ -57,6 +57,10 @@ namespace Cynthia.Card.Server
             services.AddSingleton<ILoginAudit>(provider => provider.GetRequiredService<LoginAuditWriter>());
             services.AddHostedService(provider => provider.GetRequiredService<LoginAuditWriter>());
             services.AddSingleton<GwentDatabaseService>();
+            services.AddSingleton<AisPool>();
+            services.AddSingleton<NeuralInferenceService>();
+            services.AddSingleton<AisArchive>();
+            services.AddHostedService(provider => provider.GetRequiredService<AisArchive>());
             services.AddSingleton(InitialPowderOptions.Load());
             services.AddSingleton<InitialPowderGrantService>();
             services.AddHostedService(provider => provider.GetRequiredService<InitialPowderGrantService>());
@@ -126,6 +130,13 @@ namespace Cynthia.Card.Server
                     return Task.CompletedTask;
                 });
                 endpoints.MapPost("/api/GwentData/AwardTrinketToUsers", context =>
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return Task.CompletedTask;
+                });
+                // The Blazor board reads only summary DTOs. No HTTP archive API, even
+                // with an exact version and match ID. Do not fall through to the SPA.
+                endpoints.Map("/api/ais/{**path}", context =>
                 {
                     context.Response.StatusCode = StatusCodes.Status404NotFound;
                     return Task.CompletedTask;

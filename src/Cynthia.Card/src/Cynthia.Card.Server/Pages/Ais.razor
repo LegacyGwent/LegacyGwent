@@ -1,0 +1,205 @@
+@page "/ais"
+@using Microsoft.Extensions.Logging
+@inject AisPool Pool
+@inject AisArchive Archive
+@inject GwentLocalizationService Localization
+@inject SiteTextService Text
+@inject ILogger<Ais> Logger
+
+<SitePage Eyebrow="@Text.Format("AisPoolVersion", Pool.PoolVersion)"
+          Title="@Text["AisTitle"]"
+          Description="@Text["AisDescription"]"
+          Icon="oi-flag"
+          CssClass="aitest-page--ais">
+    <Aside>
+        <strong>@_rows.Count</strong>
+        <span>@Text["AisOpponents"]</span>
+    </Aside>
+    <ChildContent>
+        <section class="aitest-panel aitest-ais-overview">
+            <div class="aitest-ais-metric">
+                <span>@Text["AisConquered"]</span>
+                <strong>@(_statsAvailable ? Conquered.ToString() : "—") <small>/ @_rows.Count</small></strong>
+                @if (_statsAvailable)
+                {
+                    <progress max="@Math.Max(_rows.Count, 1)" value="@Conquered" aria-label="@Text["AisProgress"]">@Conquered / @_rows.Count</progress>
+                }
+            </div>
+            <div class="aitest-ais-metric">
+                <span>@Text["AisCompletedMatches"]</span>
+                <strong>@(_statsAvailable ? TotalMatches.ToString() : "—")</strong>
+            </div>
+            <div class="aitest-ais-metric">
+                <span>@Text["AisAiWinRate"]</span>
+                <strong>@(OverallWinRate?.ToString("P1") ?? "—")</strong>
+            </div>
+        </section>
+
+        <section class="aitest-note aitest-ais-scope">
+            <p>@Text["AisScope"]</p>
+            <p>@Text["AisDefeaterScope"]</p>
+        </section>
+
+        <section class="aitest-panel">
+            <div class="aitest-ais-filters">
+                <label>
+                    <span>@Text["FactionColumn"]</span>
+                    <select class="aitest-search" @bind="_faction">
+                        <option value="">@Text["AisAllFactions"]</option>
+                        @foreach (var faction in Factions)
+                        {
+                            <option value="@faction">@Text[faction]</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    <span>@Text["AisStatus"]</span>
+                    <select class="aitest-search" @bind="_status">
+                        <option value="">@Text["AisAllStatus"]</option>
+                        <option value="conquered">@Text["AisConquered"]</option>
+                        <option value="unconquered">@Text["AisUnconquered"]</option>
+                        <option value="unplayed">@Text["AisUnplayed"]</option>
+                    </select>
+                </label>
+                <label>
+                    <span>@Text["AisSearchPlayer"]</span>
+                    <input type="search" class="aitest-search" placeholder="@Text["AisSearchPlaceholder"]"
+                           @bind="_playerName" @bind:event="oninput" />
+                </label>
+                <label>
+                    <span>@Text["AisSort"]</span>
+                    <select class="aitest-search" @bind="_sort">
+                        <option value="number">@Text["AisSortNumber"]</option>
+                        <option value="number-desc">@Text["AisSortNumberDescending"]</option>
+                        <option value="rate-desc">@Text["AisSortWinRate"]</option>
+                        <option value="rate-asc">@Text["AisSortWinRateAscending"]</option>
+                        <option value="matches-desc">@Text["AisSortMatches"]</option>
+                        <option value="matches-asc">@Text["AisSortMatchesAscending"]</option>
+                    </select>
+                </label>
+            </div>
+
+            @if (_loading)
+            {
+                <p class="aitest-ais-notice" role="status">@Text["AisLoading"]</p>
+            }
+            else if (!_statsAvailable)
+            {
+                <p class="aitest-ais-notice" role="alert">@Text["DataUnavailableBody"]</p>
+            }
+
+            @{ var visibleRows = AisBoard.Filter(_rows, _faction, _status, _playerName, _sort); }
+            <div class="aitest-ais-result-bar">
+                <span aria-live="polite">@Text.Format("AisShown", visibleRows.Count, _rows.Count)</span>
+                <button type="button" class="aitest-ais-link" @onclick="ResetFilters">@Text["AisReset"]</button>
+            </div>
+
+            @if (visibleRows.Count == 0)
+            {
+                <SiteEmptyState Icon="oi-magnifying-glass" Title="@Text["AisNoFilteredTitle"]" Description="@Text["AisNoFilteredBody"]" />
+            }
+            else
+            {
+                <div class="aitest-data-table-wrap aitest-ais-table-wrap">
+                    <table class="aitest-data-table aitest-ais-table" aria-label="@Text["AisTitle"]">
+                        <thead>
+                            <tr>
+                                <th scope="col">@Text["AisOpponent"]</th>
+                                <th scope="col">@Text["AisStatus"]</th>
+                                <th scope="col">@Text["AisAiResults"]</th>
+                                <th scope="col">@Text["AisAiWinRate"]</th>
+                                <th scope="col">@Text["AisDefeaters"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in visibleRows)
+                            {
+                                var deck = row.Deck;
+                                <tr @key="deck.AiId" data-ai-id="@deck.AiId">
+                                    <td data-label="@Text["AisOpponent"]">
+                                        <div class="aitest-ais-opponent">
+                                            <img src="@AisBoard.FactionEmblem(deck.Faction)" alt="" class="aitest-ais-emblem" />
+                                            <div>
+                                                <a class="aitest-ais-name" href="@AisBoard.HistoryLink(deck)">@AisBoard.DisplayName(deck, Text) <span aria-hidden="true">›</span></a>
+                                                <small>@Text[deck.Faction] · @AisBoard.LeaderName(deck, Text, Localization)</small>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td data-label="@Text["AisStatus"]">
+                                        <span class="aitest-badge aitest-ais-status @AisBoard.StatusClass(row)">@Text[AisBoard.StatusKey(row)]</span>
+                                    </td>
+                                    <td data-label="@Text["AisAiResults"]">
+                                        @if (row.Stats != null)
+                                        {
+                                            <div class="aitest-ais-record">
+                                                <strong class="is-win">@row.Stats.Wins <small>@Text["Win"]</small></strong>
+                                                <strong class="is-draw">@row.Stats.Draws <small>@Text["Draw"]</small></strong>
+                                                <strong class="is-loss">@row.Stats.Losses <small>@Text["Loss"]</small></strong>
+                                            </div>
+                                            <small class="aitest-ais-muted">@Text["AisMatchCount"] @row.Matches</small>
+                                        }
+                                        else
+                                        {
+                                            <span class="aitest-ais-muted">—</span>
+                                        }
+                                    </td>
+                                    <td data-label="@Text["AisAiWinRate"]">
+                                        <strong class="aitest-rating">@(row.WinRate?.ToString("P1") ?? "—")</strong>
+                                    </td>
+                                    <td data-label="@Text["AisDefeaters"]">
+                                        <AisDefeaterList Stats="row.Stats" Compact="true" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+    </ChildContent>
+</SitePage>
+
+@code {
+    private IReadOnlyList<AisBoardRow> _rows = Array.Empty<AisBoardRow>();
+    private bool _statsAvailable;
+    private bool _loading = true;
+    private string _faction = "";
+    private string _status = "";
+    private string _playerName = "";
+    private string _sort = "number";
+
+    private double? OverallWinRate =>
+        TotalMatches > 0
+            ? (double)_rows.Sum(row => row.Stats?.Wins ?? 0) / TotalMatches : null;
+    private long TotalMatches => _rows.Sum(row => row.Matches ?? 0);
+    private int Conquered => _rows.Count(row => row.IsConquered);
+    private IEnumerable<string> Factions => _rows.Select(row => row.Deck.Faction).Distinct().OrderBy(faction => faction, StringComparer.Ordinal);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _rows = AisBoard.CreateRows(Pool.PoolVersion, Pool.Decks, null);
+        try
+        {
+            var stats = await Archive.GetStatsAsync(Pool.PoolVersion);
+            _rows = AisBoard.CreateRows(Pool.PoolVersion, Pool.Decks, stats);
+            _statsAvailable = true;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to load AI pool statistics ({PoolVersion})", Pool.PoolVersion);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ResetFilters()
+    {
+        _faction = "";
+        _status = "";
+        _playerName = "";
+        _sort = "number";
+    }
+}

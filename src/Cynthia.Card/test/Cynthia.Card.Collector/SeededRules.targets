@@ -1,0 +1,9 @@
+<Project>
+  <!-- Explicit offline evaluation builds only. Production projects and sources are unchanged. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Cynthia.Card.AI'">
+    <Compile Include="$(MSBuildThisFileDirectory)SeededShuffle.cs" Link="Offline/SeededShuffle.cs" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Cynthia.Card.Collector'">
+    <DefineConstants>$(DefineConstants);SEEDED_RULES</DefineConstants>
+  </PropertyGroup>
+</Project>

@@ -50,6 +50,20 @@ Last verified: 2026-12-21
   `DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=0` in
   `/etc/card-diy-ai.env`: the second setting lets legacy NLog construct its
   `en-US` format provider while all culture data remains invariant.
+- **Symptom** Health returns 200 while AIS admission fails loading
+  `libonnxruntime.so` on the legacy AI host. **Cause** Debian 9 has
+  CXXABI_1.3.10. ORT 1.32.0 requires 1.3.11 for aligned allocation.
+  **Fix** Verify Debian bullseye's signed package index for
+  `libstdc++6_10.2.1-6_amd64.deb` (SHA-256
+  `5c155c58935870bf3b4bfe769116841c0d286a74f59eccfd5645693ac23f06b1`).
+  Extract with `dpkg-deb -x` and install only the resolved shared object as
+  root-owned `/usr/local/lib/card-diy-ai/gcc-10/libstdc++.so.6`.
+  Install the reviewed `deploy/diy-ai/run-server.sh` at the AI launcher path.
+  **Prevention** Keep the library private to the ONNX launch branch after
+  sudo drops privileges. Avoid system package replacement or global loader
+  changes. Normal release deployment does not update this launcher.
+  **Verification** Load the published ORT library as the service account,
+  then confirm an AIS challenge completes and the process uses this library.
 - Deployment command: `/usr/local/sbin/deploy-card-diy-ai`.
 - Before the first .NET 10 deployment, copy `deploy/diy-ai` from the exact
   release candidate to the host and run `prepare-net10-host.sh` as root. It

@@ -1,0 +1,18 @@
+{
+  "ruleset": "standard",
+  "games": 1800,
+  "decks": 30,
+  "bid": 1,
+  "seed": {
+    "random": 291300001,
+    "greedy": 291400001,
+    "versus": 291500001
+  },
+  "layout": "id = 2 * (30 * deck0 + deck1) + firstMover",
+  "boss_seed": 291600001,
+  "generation_policy": "greedy",
+  "reference": "Stage 1 v100",
+  "reference_sha256": "7ff36b6931862f1b31ca35704f4df0abad4e15e8e20a40f3711752832fb2a4f2",
+  "v240_sha256": "9a1011cb39ae784aa1622cd6591be8f5ae9e10c0551516914921188b674eea92",
+  "drawCredit": 0
+}

@@ -72,6 +72,7 @@ namespace Cynthia.Card
         {
             var count = 0;
             var result = await CardUseStart();
+            var priorStay = SnapshotStay(false);
             //历史卡牌
             Game.HistoryList.Add((Card.PlayerIndex, Card));
             Game.TurnCardPlayedNum ++;
@@ -87,7 +88,8 @@ namespace Cynthia.Card
             if (Card.Status.CardRow.IsOnStay())
                 await CardUseEnd();
             count = (await Game.SendEvent(new BeforePlayStayCard(Card, count))).PlayCount;
-            await PlayStayCard(count, false);
+            if (priorStay == null) await PlayStayCard(count, false);
+            else await PlayNewStayCards(count, false, priorStay);
         }
 
         //使卡牌"放置"
@@ -110,6 +112,7 @@ namespace Cynthia.Card
                 return;
             }
             await Game.SendEvent(new AfterUnitPlay(Card, isFromHand, isSpying, isReveal));
+            var priorStay = SnapshotStay(isSpying);
             var count = 0;
             if (Card.Status.CardRow.IsOnPlace())
                 // count = await CardPlayEffect(isSpying);
@@ -120,7 +123,8 @@ namespace Cynthia.Card
             if (Card.Status.CardRow.IsOnPlace())
                 await CardDown(isSpying, isFromHand, false, (false, false), isPlayed: true);
             count = (await Game.SendEvent(new BeforePlayStayCard(Card, count))).PlayCount;
-            await PlayStayCard(count, isSpying);
+            if (priorStay == null) await PlayStayCard(count, isSpying);
+            else await PlayNewStayCards(count, isSpying, priorStay);
             if (Card.Status.CardRow.IsOnPlace())
                 await Game.AddTask(async () =>
                 {
@@ -349,6 +353,29 @@ namespace Cynthia.Card
             }
             return (isSpying, IsReveal);//有没有间谍呢
         }
+        // A nested search must not spend an outer effect's pending cards. Resurrections
+        // can be refused, or queued damage can remove a target before the play step.
+        private GameCard[] SnapshotStay(bool isSpying) =>
+            Game is IGameExecutionOptions { HeadlessFastMode: true }
+                ? Game.PlayersStay[isSpying ? AnotherPlayer : PlayerIndex].ToArray() : null;
+
+        private async Task PlayNewStayCards(int count, bool isSpying, GameCard[] prior)
+        {
+            if (count <= 0) return;
+            var stay = Game.PlayersStay[isSpying ? AnotherPlayer : PlayerIndex];
+            var pending = stay.Where(card => !prior.Contains(card)).Take(count).ToArray();
+            int played = 0;
+            foreach (var card in pending)
+            {
+                if (!stay.Contains(card) || card.Effect._cemeteryPending) continue;
+                if (stay[0] != card || Game.PlayersStay[isSpying ? AnotherPlayer : PlayerIndex] != stay)
+                    throw new InvalidOperationException("Nested play changed pending card order or owner.");
+                await PlayStayCard(1, isSpying);
+                played++;
+            }
+            for (; played < count; played++) ((IGameExecutionOptions)Game).RecordUnfulfilledEffect(Card.Status.CardId);
+        }
+
         public virtual async Task PlayStayCard(int count, bool isSpying)
         {
             var stayPlayer = isSpying ? AnotherPlayer : Card.PlayerIndex;
@@ -766,6 +793,7 @@ namespace Cynthia.Card
         public virtual async Task Resurrect(CardLocation location, GameCard source)//复活
         {
             if (Card.Status.CardRow == RowPosition.Banish || !Card.Status.CardRow.IsInCemetery()) return;
+            if (location == null && SimulationPlacement.NoSpace(Game, PlayerIndex, source?.Status.CardId ?? Card.Status.CardId)) return;
             if (Card.Status.IsLock)
             {
                 await Card.Effect.Lock(source);
@@ -883,6 +911,7 @@ namespace Cynthia.Card
         }
         public virtual async Task Summon(CardLocation location, GameCard source)//召唤到什么地方
         {   //召唤
+            if (location == null && SimulationPlacement.NoSpace(Game, PlayerIndex, source?.Status.CardId ?? Card.Status.CardId)) return;
             var rowCards = Game.RowToList(Card.PlayerIndex, location.RowPosition);
             if (rowCards.Count >= Game.RowMaxCount || Card.IsDead) return;
             if (location.CardIndex > rowCards.Count)
