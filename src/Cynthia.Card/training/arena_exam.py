@@ -127,6 +127,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--replay", action="store_true")
+    parser.add_argument("--candidate", type=Path, help="Scheduled, frozen Stage 1.5 endpoint only")
     args = parser.parse_args()
     root = args.out.resolve()
     require(root.is_relative_to((BASE/"artifacts").resolve()), "Use a fresh artifact directory")
@@ -140,12 +141,20 @@ def main():
     sign = {k: catalog[k] for k in ("schema", "version", "ids")}
     payload = (HERE/"ai-deck-pool.json").read_text("utf-8").replace("\n", "\r\n").encode("utf-8")
     sign["pool"] = hashlib.sha256(payload).hexdigest()
-    checkpoint = torch.load(CHECKPOINT, map_location="cpu", weights_only=True)
-    require(checkpoint["step"] == 240 and checkpoint["signature"] == sign, "Wrong actor or schema")
+    actor = args.candidate or CHECKPOINT
+    digest = sha(actor)
+    checkpoint = torch.load(actor, map_location="cpu", weights_only=True)
+    require(checkpoint["signature"] == sign, "Wrong actor schema")
+    if args.candidate:
+        require(checkpoint.get("generalize") and checkpoint["step"] == checkpoint["waves"] and
+                checkpoint["games"] == 1000 and 240 <= checkpoint["step"] <= 300,
+                "Stage 1.5 exam requires a completed schedule")
+    else:
+        require(checkpoint["step"] == 240, "Wrong Stage 1-v2 step")
     net = EntityNet(len(sign["ids"])+1).cuda().eval().bfloat16()
     net.load_state_dict(checkpoint["state"])
     del checkpoint
-    meta = dict(inputs={file.name: digest for file, digest in HASHES.items()}, fixtures=FIXTURES,
+    meta = dict(actor_sha256=digest, inputs={file.name: digest for file, digest in HASHES.items()}, fixtures=FIXTURES,
                 patched_policy=sha(root/"policy/Policy.cs"), binary=sha(dll), signature=sign["pool"],
                 torch=torch.__version__, gpu=torch.cuda.get_device_name(0))
     (root/"manifest.json").write_text(json.dumps(meta, indent=2), "utf-8")
@@ -156,6 +165,7 @@ def main():
             require(results[mode]["digest"] == second["digest"], f"Unstable replay {mode}")
     for path, value in HASHES.items():
         require(sha(path) == value, f"Input changed during exam {path.name}")
+    require(sha(actor) == digest, "Actor changed during exam")
     wins = results["mirror"]["all"]["total"]["wins"]
     print("Mirror wins", wins, "out of 300.", "PASS" if wins >= 240 else "STOP", flush=True)
 

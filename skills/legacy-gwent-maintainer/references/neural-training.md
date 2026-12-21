@@ -42,6 +42,53 @@ schedule when resuming mid-run. A completed checkpoint accepts a larger total
 Verify resumed segments with --prior-updates set to the saved Adam clock.
 Concurrent table scheduling can change stochastic training trajectories.
 
+## Stage 1.5 mixed standard training
+
+Use a fresh directory under D:\LegacyGwent\artifacts\nn-checkpoints for
+each run, and pin $v240 to the Stage1-v2 games-240000.pt. For builds with
+--artifacts-path, set GWENT_COLLECTOR_DLL to that build's collector DLL.
+Use the same $save across segments. These examples assume $work exists.
+
+~~~powershell
+dotnet $env:GWENT_COLLECTOR_DLL check15 "$training/ai-deck-pool.json" 20
+python "$training/runner.py" train --generalize --seed 76110001 --waves 240 --checkpoint $v240 --checkpoint-dir $save --out "$work/main" --host-rollout
+python "$training/audit_training.py" "$work/main" --checkpoint-dir $save
+$prior = (Get-Content "$work/main/audit.json" -Raw | ConvertFrom-Json).counts.minibatches
+python "$training/runner.py" train --generalize --resume "$save/games-240000.pt" --waves 250 --checkpoint-dir $save --out "$work/tail" --host-rollout
+python "$training/audit_training.py" "$work/tail" --checkpoint-dir $save --prior-updates $prior
+$final = "$save/games-250000.pt"
+foreach ($mode in 'random','greedy') {
+    python "$training/runner.py" $mode --checkpoint $final --out "$work/$mode"
+}
+python "$training/runner.py" versus --checkpoint $final --rival $v240 --reference240 --out "$work/versus"
+python "$training/standard_evaluation.py" "$work/random" "$work/greedy" "$work/versus"
+python "$training/arena_exam.py" --candidate $final --out "$work/exam" --replay
+~~~
+
+Each wave has 500 normal self-play, 250 PFSP and 250 pressure games.
+Exactly half the learner seats use generated standard decks. Policy tag 2
+masks Pass only on the excluded current-weight seat. Tag 1 alone uses PFSP.
+Check tags against seat assignments before GAE. Record card inclusion,
+nonzero embedding updates and BO3s with a play event separately. Only count
+play events where observed_games includes the wave. The simulation duel-row
+precheck excludes immune units for both 52012 and 33020. A skipped row may
+still leave another viable row, so shortfalls are not failed BO3s.
+For an isolated AMP comparison use --compare-amp with --waves 1. Use a
+separate output and omit --checkpoint-dir. Retain the faster finite path.
+Stage 1.5 keeps a 120k milestone and segment endpoints. Retire superseded
+rolling files after verifying the final state and saving evidence.
+
+If the sealed mirror result falls below 240 wins, keep the exam build
+temporarily and run this read-only diagnostic before removing scratch data.
+
+~~~powershell
+python "$training/arena_counterfactual.py" "$work/exam" $final
+~~~
+
+Compare one delayed Pass, pressure in either or both rounds and a reset of
+only the embeddings absent from the original 30. These paired replays
+cannot qualify an actor or be used for checkpoint selection.
+
 ## External arena gate
 
 Use the permanent D:\LegacyGwent\worktrees\nn-trainer checkout. With the same

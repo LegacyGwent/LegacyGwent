@@ -21,6 +21,8 @@ def verify_checkpoint(file, config, step, updates):
     state = torch.load(file, map_location="cpu", weights_only=True)
     require((state["seed"], state["games"], state["waves"], state["step"]) ==
             (config["seed"], config["games"], config["waves"], step), f"Schedule mismatch in {file.name}")
+    require(state.get("generalize", False) == config.get("generalize", False) and
+            state.get("amp", False) == config.get("amp", False), "Training regime mismatch")
     require(set(state["archive"]) == set(state["rates"]) and 0 in state["archive"], "Missing PFSP state")
     require(all(0 <= v <= step for v in state["archive"]) and len(state["archive"]) <= 12, "Archive mismatch")
     require(all(0 <= r <= 1 for r in state["rates"].values()), "Invalid PFSP rates")
@@ -48,7 +50,12 @@ def verify_waves(records, config):
     for wave, m in enumerate(records, start):
         require((m["wave"], m["actor"], m["step"], m["lag"], m["dropped"]) ==
                 (wave, wave, wave+1, 0, 0), f"Version error at {wave}")
-        require(m["historical_games"] == games*3//10 and m["games"] == games, "Bad opponent ratio")
+        if config.get("generalize"):
+            require((m["games"], m["historical_games"], m["pressure_games"], m["random_seats"],
+                     m["random_learners"]) == (1000, 250, 250, 1000, 750), "Bad mixed wave")
+            require(m["blocked_r1"] > 0 and m["blocked_r2"] > 0, "Ineffective pressure mask")
+        else:
+            require(m["historical_games"] == games*3//10 and m["games"] == games, "Bad opponent ratio")
         require(0 <= m["opponent"] <= wave and m["opponent"] % 10 == 0, "Invalid historical version")
         n, epochs = m["rows"], m["epochs"]
         require(m["available"] == n < m["decisions"] and n >= 8192, "Lost rows")
@@ -63,6 +70,34 @@ def verify_waves(records, config):
         require(math.isfinite(m["first_kl"]), "Non-finite initial KL")
 
 
+def coverage(directory, records):
+    ids = {c["id"] for c in read(directory/"catalog.json")["cards"]}
+    totals = {card: [0]*5 for card in sorted(ids)}
+    observed = 0
+    with (directory/"coverage.jsonl").open(encoding="utf-8") as stream:
+        for m, line in zip(records, stream, strict=True):
+            item = json.loads(line)
+            cards = item["cards"]
+            require(item["step"] == m["step"] and set(cards) == ids, "Wrong coverage wave or vocabulary")
+            # Early logs counted inclusion and nonzero embedding gradients only.
+            played = item.get("appearances")
+            if played is not None:
+                require(set(played) == ids, "Incomplete event counters")
+                observed += m["games"]
+            for card, (seats, generated, learners, updates) in cards.items():
+                events = played[card] if played is not None else 0
+                require(0 <= generated <= min(seats, 1000) and 0 <= learners <= min(seats, 1500)
+                        and 0 <= updates <= m["minibatches"] and 0 <= events <= m["games"], "Bad counters")
+                for j, v in enumerate((seats, generated, learners, updates, events)):
+                    totals[card][j] += v
+    fields = ["seats", "generated", "learner", "nonzero_embedding_updates", "played_games"]
+    result = dict(fields=fields, observed_games=observed, cards=totals)
+    (directory/"card_totals.json").write_text(json.dumps(result, indent=2), "utf-8")
+    return dict(vocabulary=len(ids), observed_games=observed, **{
+        k: dict(covered=sum(v > 0 for v in values), minimum=min(values), median=statistics.median(values),
+                maximum=max(values)) for k, values in zip(fields, zip(*totals.values()))})
+
+
 def audit(directory, checkpoint_dir=None, prior_updates=0):
     config = read(directory/"config.json")["config"]
     totals = read(directory/"totals.json")
@@ -71,6 +106,9 @@ def audit(directory, checkpoint_dir=None, prior_updates=0):
     counts = {k: sum(m[k] for m in records) for k in (
         "decisions", "games", "rows", "forced", "historical_games", "minibatches", "optimized_rows",
         "rounds3", "shortfalls", "dropped", "batches")}
+    if config.get("generalize"):
+        for key in ("pressure_games", "random_seats", "random_learners", "blocked_r1", "blocked_r2", "masked_forced"):
+            counts[key] = sum(m[key] for m in records)
     for k in ("decisions", "games", "rows"):
         require(totals[k] == counts[k], f"Wrong {k} total")
     require(math.isclose(totals["dps"], counts["decisions"]/totals["seconds"]), "Wrong throughput")
@@ -90,11 +128,13 @@ def audit(directory, checkpoint_dir=None, prior_updates=0):
                    max_first_kl=max(m["first_kl"] for m in records),
                    max_lag=max(m["lag"] for m in records),
                    opponents=sorted(set(m["opponent"] for m in records)),
-                   all_selfplay=counts["games"]-counts["historical_games"],
+                   all_selfplay=counts["games"]-counts["historical_games"]-counts.get("pressure_games", 0),
                    update_s=sum(m["update_s"] for m in records), collect_s=sum(m["seconds"] for m in records),
                    batch_mean=counts["decisions"]/counts["batches"],
                    learning_rows_per_second=counts["rows"]/totals["seconds"],
                    waves_gpu_70=sum(m["gpu_avg"] >= 70 for m in records))
+    if config.get("generalize"):
+        summary["coverage"] = coverage(directory, records)
     (directory/"audit.json").write_text(json.dumps(summary, indent=2), "utf-8")
     print(json.dumps(summary, indent=2))
     return summary

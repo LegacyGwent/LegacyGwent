@@ -5,6 +5,7 @@ import shutil
 import ctypes as ct
 import json
 import mmap
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -121,11 +122,12 @@ def stable_greedy(model, meta, entities, actions):
 def process_batch(buf, header, model, learner, greedy, rival):
     _, _, slot, _, n, e, a, wave = header
     meta, x, y, reply = arrays(buf, slot, n, e, a)
-    if not (meta[:, 5] == wave).all() or np.any((meta[:, 4] < 0) | (meta[:, 4] > int(learner is not None or rival is not None))):
+    max_policy = 2 if learner and learner.generalize else int(learner is not None or rival is not None)
+    if not (meta[:, 5] == wave).all() or np.any((meta[:, 4] < 0) | (meta[:, 4] > max_policy)):
         raise ValueError("Unexpected model or version")
     tx = torch.from_numpy(x).to("cuda", non_blocking=True)
     ty = torch.from_numpy(y).to("cuda", non_blocking=True)
-    frozen = np.flatnonzero(meta[:, 4])
+    frozen = np.flatnonzero(meta[:, 4] == 1)
     if greedy and rival is not None:
         sampled = np.empty((n, 3), dtype=np.float32)
         for net, ids in ((model, np.flatnonzero(meta[:, 4] == 0)), (rival, frozen)):
@@ -137,7 +139,7 @@ def process_batch(buf, header, model, learner, greedy, rival):
         sampled = stable_greedy(model, meta, tx, ty).cpu().numpy()
     elif len(frozen) and learner.opponent != learner.version:
         sampled = torch.empty(n, 3, device="cuda")
-        for historical, ids in ((False, np.flatnonzero(meta[:, 4] == 0)), (True, frozen)):
+        for historical, ids in ((False, np.flatnonzero(meta[:, 4] != 1)), (True, frozen)):
             if len(ids):
                 subset = torch.as_tensor(ids, device="cuda")
                 pred = learner.predict(historical, tx.index_select(0, subset), ty.index_select(0, subset))
@@ -148,6 +150,9 @@ def process_batch(buf, header, model, learner, greedy, rival):
     else:
         sampled = predict(model, tx, ty, greedy).cpu().numpy()
     if learner is not None:
+        if learner.host:
+            # Shared slots are recycled immediately after the response. Own a copy.
+            tx, ty = torch.from_numpy(x.copy()), torch.from_numpy(y.copy())
         learner.rollout.add(meta, tx, ty, sampled)
     reply[:, :6] = meta[:, :6]
     reply[:, 6] = sampled[:, 0]
@@ -187,13 +192,32 @@ def service(args, pipe, buf, model, monitor, learner, rival):
                       seconds=data["seconds"], dps=round(sum(batches) / data["seconds"], 1),
                       forced=sum(m["forced"] for m in matches), **monitor.stats(start))
         if learner is not None:
-            if any(m["mode"] != "train" or m["seed"] != args.seed + wave*n + i
+            if any(m["mode"] != ("train15" if learner.generalize else "train") or m["seed"] != args.seed + wave*n + i
                    or m["id"] != wave*n + i or m["fallbacks"] is not None for i, m in enumerate(matches)):
                 raise ValueError("Unexpected training fixture")
-            if sum(m["frozen"] != -1 for m in matches) != n * 3 // 10:
+            if learner.generalize:
+                exposure = data["exposure"]
+                if (exposure["randomSeats"] != n or exposure["randomLearners"] != n*3//4 or
+                        sum(m["pressure"] for m in matches) != n//4 or
+                        sum(m["frozen"] != -1 for m in matches) != n//2 or
+                        any((m["blockedR1"] or m["blockedR2"]) and not m["pressure"] for m in matches)):
+                    raise ValueError("Invalid mixed wave")
+                record.update(random_seats=n, random_learners=exposure["randomLearners"], pressure_games=n//4,
+                              blocked_r1=sum(m["blockedR1"] for m in matches), blocked_r2=sum(m["blockedR2"] for m in matches),
+                              masked_forced=sum(m["maskedForced"] for m in matches))
+            elif sum(m["frozen"] != -1 for m in matches) != n * 3 // 10:
                 raise ValueError("Unexpected PFSP share")
             record["rounds3"] = sum(m["rounds"] == 3 for m in matches)
             learner.submit(record, matches)
+            if learner.generalize:
+                gradients = record.pop("card_updates")
+                counts = exposure["counts"]
+                if set(counts) != set(learner.card_index):
+                    raise ValueError("Coverage does not match the active card map")
+                for card, stats in counts.items():
+                    stats.append(gradients[learner.card_index[card]])
+                with (args.out / "coverage.jsonl").open("a", encoding="utf-8") as f:
+                    print(json.dumps(dict(step=record["step"], cards=counts, appearances=exposure["appearances"]), separators=(",", ":")), file=f)
             record.update(collect_gpu=record["gpu_avg"], **monitor.stats(start))
             record["wall_s"] = time.perf_counter() - start
             record["wall_dps"] = round(sum(batches)/record["wall_s"], 1)
@@ -212,7 +236,13 @@ def main():
     parser.add_argument("--checkpoint", type=Path, help="Initial actor weights (fresh optimizer)")
     parser.add_argument("--resume", type=Path, help="Restore complete training state")
     parser.add_argument("--rival", type=Path, help="Second actor for the standard paired test")
+    parser.add_argument("--reference240", action="store_true", help="Require the pinned Stage 1-v2 rival")
     parser.add_argument("--checkpoint-dir", type=Path)
+    parser.add_argument("--generalize", action="store_true", help="Stage 1.5 mixed standard self-play")
+    parser.add_argument("--host-rollout", action="store_true", help="Keep rollout buffers in system RAM")
+    parser.add_argument("--microbatch", type=int, default=1024)
+    parser.add_argument("--compare-amp", action="store_true", help="One-wave paired precision benchmark")
+    parser.add_argument("--amp", action="store_true")
     parser.add_argument("--legacy-boss", action="store_true", help="Replay the old PvE reference seeds")
     parser.add_argument("--stop-at", type=int, help="Pause after this absolute wave, for resumption")
     parser.add_argument("--out", type=Path, required=True)
@@ -236,6 +266,14 @@ def main():
     fair = json.loads(Path(__file__).with_name("fair.json").read_text("utf-8"))
     holdout = [(s, blind["games"]//2) for s in (blind["seed"], fair["boss_seed"])]
     holdout.extend((s, fair["games"]//2) for s in fair["seed"].values())
+    if args.generalize and not (args.checkpoint or args.resume):
+        parser.error("Stage 1.5 requires --checkpoint or --resume")
+    if args.compare_amp and args.amp:
+        parser.error("Use --compare-amp without --amp to benchmark distinct precision paths")
+    if args.generalize and (args.mode != "train" or args.games != 1000):
+        parser.error("Stage 1.5 uses 1000 games per training wave")
+    if not 1 <= args.microbatch <= 2048 or (args.compare_amp and (args.mode != "train" or args.waves != 1)):
+        parser.error("Invalid microbatch or comparison schedule")
     if args.legacy_boss and args.mode != "eval":
         parser.error("PvE seeds are reserved for the optional evaluation only")
     if args.mode == "train" and any(args.seed < s + n and args.seed + args.waves*args.games > s
@@ -247,6 +285,8 @@ def main():
         args.waves, args.games, args.seed = 1, fair["games"], fair["seed"][args.mode]
         if not args.checkpoint:
             parser.error("Standard evaluation requires a checkpoint")
+    if args.reference240 and args.mode != "versus":
+        parser.error("Generation references are only for versus")
     if (args.mode == "versus") != bool(args.rival):
         parser.error("--rival is required only for versus")
     if args.mode == "eval":
@@ -263,7 +303,7 @@ def main():
         parser.error("Invalid stop wave")
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=False)
-    dll = DLL
+    dll = Path(os.environ.get("GWENT_COLLECTOR_DLL", DLL))
     if args.mode == "eval":
         # Isolate both output and intermediate directories from all normal server builds.
         collector = DLL.parents[3]
@@ -289,7 +329,7 @@ def main():
             checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
         if checkpoint["signature"] != signature:
             raise ValueError("Card map, feature schema or fixed pool mismatch")
-        model.load_state_dict(checkpoint["state"])
+        model.load_state_dict(checkpoint["master"] if args.generalize and not args.resume else checkpoint["state"])
         print(f"Loaded step {checkpoint['step']}", flush=True)
     learner = rival = None
     if args.mode not in ("train", "probe"):
@@ -305,8 +345,11 @@ def main():
         if path is not None:
             with path.open("rb") as f:
                 weights[label] = hashlib.file_digest(f, "sha256").hexdigest()
-    if args.rival and (weights["rival"] != fair["reference_sha256"] or old["step"] != 100):
-        raise ValueError("Generation fixture requires the pinned Stage 1 v100 rival")
+    pin, step = ("v240_sha256", 240) if args.reference240 else ("reference_sha256", 100)
+    if args.rival and (weights["rival"] != fair[pin] or old["step"] != step):
+        raise ValueError(f"Generation fixture requires the pinned Stage 1 v{step} rival")
+    if args.generalize and args.checkpoint and weights["checkpoint"] != fair["v240_sha256"]:
+        raise ValueError("Stage 1.5 warm start requires the pinned v240k master")
     info = dict(sha256=weights, gpu=torch.cuda.get_device_name(0), cuda=torch.version.cuda, torch=torch.__version__,
                 parameters=sum(p.numel() for p in model.parameters()), card_map=catalog["version"],
                 config=vars(args))
@@ -320,6 +363,9 @@ def main():
         args.checkpoint_dir = (args.checkpoint_dir or args.out / "checkpoints").resolve()
         args.checkpoint_dir.mkdir(parents=True, exist_ok=True)
         learner = Learner(model, args, signature, checkpoint if args.resume else None)
+        if args.generalize:
+            vocab = {card: i+1 for i, card in enumerate(catalog["ids"])}
+            learner.card_index = {c["id"]: vocab[c["id"]] for c in catalog["cards"]}
         args.start_wave = learner.step
         if args.start_wave >= args.stop_at:
             parser.error("No waves to run after the checkpoint")
@@ -330,7 +376,7 @@ def main():
     name = "gwent-" + uuid.uuid4().hex
     monitor = GpuMonitor()
     started = time.perf_counter()
-    child = subprocess.Popen(["dotnet", dll, args.mode, name, args.out, *map(str, (
+    child = subprocess.Popen(["dotnet", dll, "train15" if args.generalize else args.mode, name, args.out, *map(str, (
         args.stop_at, args.games, args.tables, args.batch, args.wait_ms, args.seed))])
     try:
         with connect(name, child) as pipe, mmap.mmap(-1, 2 * SLOT, tagname=name) as buf:

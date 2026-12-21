@@ -29,6 +29,13 @@ if (args is ["validate", var file])
         factions = pool.Decks.CountBy(d => d.Faction).ToDictionary() }, json));
     return;
 }
+#if !ARENA_HOLDOUT
+if (args is ["check15", var poolPath, var waveCount])
+{
+    await GeneralizationChecks.Run(StandardPool.Read(poolPath), int.Parse(waveCount));
+    return;
+}
+#endif
 if (args.Length != 9) throw new ArgumentException("mode pipe directory waves games tables batch waitMs seed");
 string mode = args[0], name = args[1], directory = args[2];
 int waves = int.Parse(args[3]), games = int.Parse(args[4]), tables = int.Parse(args[5]),
@@ -41,7 +48,7 @@ if (waves != 1 || (mode, games, seed) is not (("mirror", 300, 821000001) or ("cr
 var arena = ArenaFixture.Load(Environment.GetEnvironmentVariable("GWENT_ARENA_SNAPSHOT")!);
 bool eval = true;
 #else
-if (mode is not ("probe" or "train" or "eval" or "random" or "greedy" or "versus")) throw new ArgumentException(mode);
+if (mode is not ("probe" or "train15" or "train" or "eval" or "random" or "greedy" or "versus")) throw new ArgumentException(mode);
 bool boss = mode == "eval";
 bool fair = mode is "random" or "greedy" or "versus";
 bool eval = boss || fair;
@@ -51,19 +58,25 @@ if (boss && (waves != 1 || games % 360 != 0)) throw new ArgumentException("Incom
 var decks = mode == "probe" ? null : StandardPool.Read(Path.Combine(directory, "pool.json")).Decks;
 var service = new GwentCardDataService();
 using var pipe = new BatchPipe(name, batch, wait);
-int startWave = mode == "train" ? int.Parse(File.ReadAllText(Path.Combine(directory, "version.txt"))) : 0;
+bool generalize = mode == "train15";
+bool training = generalize || mode == "train";
+int startWave = training ? int.Parse(File.ReadAllText(Path.Combine(directory, "version.txt"))) : 0;
 for (int wave = startWave; wave < waves; ++wave)
 {
     int next = -1;
     // Version belongs to the actual frozen actor, independent of the collection wave.
-    var version = mode == "train" ? int.Parse(File.ReadAllText(Path.Combine(directory, "version.txt"))) : 0;
-    if (mode == "train" && version != wave) throw new InvalidDataException("Unpublished actor version.");
+    var version = training ? int.Parse(File.ReadAllText(Path.Combine(directory, "version.txt"))) : 0;
+    if (training && version != wave) throw new InvalidDataException("Unpublished actor version.");
     var rng = new Random(unchecked(seed * 397 ^ wave));
     int[] opponents = Enumerable.Range(0, games).Select(i => mode == "train" && i < games * 3 / 10 ? i % 2 : -1).ToArray();
     rng.Shuffle(opponents);
     int[] deckIds = Enumerable.Range(0, games * 2).Select(i => i % 30).ToArray();
     rng.Shuffle(deckIds);
+    var mix = generalize ? new GeneralizationWave(decks!, games, unchecked(seed * 31 + wave), rng) : null;
+    if (mix != null)
+        for (int j = 0; j < games; ++j) opponents[j] = mix.Excluded(j);
     var matches = new object[games];
+    var played = generalize ? new IReadOnlyList<string>[games] : null;
     var start = Stopwatch.GetTimestamp();
     async Task Table(int table)
     {
@@ -73,15 +86,15 @@ for (int wave = startWave; wave < waves; ++wave)
             if (id >= games) return;
             int gameId = checked(wave * games + id);
             int matchSeed = checked(seed + (eval ? id / 2 : gameId));
-            int step = 0, local = 0;
+            int step = 0, local = 0, blockedR1 = 0, blockedR2 = 0, maskedForced = 0;
 #if ARENA_HOLDOUT
             var entry = arena[mode == "mirror" ? id / 6 : id / 2 % arena.Length];
             var a = (mode == "mirror" ? entry.Deck : decks![id / (2 * arena.Length)]).Create();
             var b = entry.Deck.Create();
             var rule = entry.Create(matchSeed);
 #else
-            var a = decks == null ? GwentDeck.CreateBasicDeck(0) : decks[fair ? id / 60 : boss ? id / 12 % 30 : deckIds[2 * id]].Create();
-            var b = decks == null ? GwentDeck.CreateBasicDeck(0) : decks[fair ? id / 2 % 30 : deckIds[2 * id + 1]].Create();
+            var a = mix != null ? mix.Deck(id, 0) : decks == null ? GwentDeck.CreateBasicDeck(0) : decks[fair ? id / 60 : boss ? id / 12 % 30 : deckIds[2 * id]].Create();
+            var b = mix != null ? mix.Deck(id, 1) : decks == null ? GwentDeck.CreateBasicDeck(0) : decks[fair ? id / 2 % 30 : deckIds[2 * id + 1]].Create();
             var rule = boss ? new RuleSeat(id / 2 % 6, matchSeed) : null;
 #endif
             var baseline = mode is "random" or "greedy" ? new StandardBaseline(mode, unchecked(matchSeed ^ 0x31415926)) : null;
@@ -112,7 +125,23 @@ for (int wave = startWave; wave < waves; ++wave)
                 else
                 {
                     var obs = PublicEncoder.Encode(view, game!.CurrentRoundCount, d);
-                    int policy = d.Seat == opponents[id] || (mode == "versus" && d.Seat == 1) ? 1 : 0;
+                    int policy = mix?.Policy(id, d.Seat) ??
+                        (d.Seat == opponents[id] || (mode == "versus" && d.Seat == 1) ? 1 : 0);
+                    if (policy == 2)
+                    {
+                        int pass = GeneralizationWave.Restrict(obs, d, view, game.CurrentRoundCount);
+                        if (pass >= 0)
+                        {
+                            if (game.CurrentRoundCount == 0) ++blockedR1;
+                            else ++blockedR2;
+                            if (obs.Choices == 2)
+                            {
+                                ++local;
+                                ++maskedForced;
+                                return obs.ToOption(1 - pass);
+                            }
+                        }
+                    }
                     var reply = await pipe.Infer(obs, table, gameId, ++step, d.Seat, policy, version);
                     index = obs.ToOption(reply.Action);
                 }
@@ -141,6 +170,7 @@ for (int wave = startWave; wave < waves; ++wave)
             {
                 File.WriteAllText(Path.Combine(directory, $"failure-{gameId}.json"), JsonSerializer.Serialize(
                     new { gameId, matchSeed, deck = a.Name, opponent = rule?.Name ?? b.Name,
+                        trainingDecks = generalize ? new[] { a, b } : null,
                         step, trace, error = error.ToString() }, json));
                 throw new InvalidOperationException($"BO3 {gameId}, seed={matchSeed}, {a.Name} vs {rule?.Name ?? b.Name}, step={step}", error);
             }
@@ -150,6 +180,7 @@ for (int wave = startWave; wave < waves; ++wave)
                 step + local + game.HeadlessForced != game.HeadlessSteps ||
                 (firstMover.HasValue && firstMover != game.RedCoin[0]))
                 throw new InvalidDataException($"Unsettled BO3 {wave}/{id}.");
+            if (played != null) played[id] = game.HeadlessPlays;
             matches[id] = new { mode, id = gameId, table, seed = matchSeed, first = game.RedCoin[0], rounds = result.ValidCount,
 #if ARENA_HOLDOUT
                 rank = entry.Rank, pilot = rule!.Player.GetType().Name,
@@ -159,11 +190,12 @@ for (int wave = startWave; wave < waves; ++wave)
                 score0 = game.RedCoin[0] == 0 ? result.RedScore : result.BlueScore,
                 score1 = game.RedCoin[0] == 1 ? result.RedScore : result.BlueScore,
                 starts = game.RedCoin, shortfalls = game.HeadlessShortfalls, trace, fallbacks = rule?.Fallbacks, reasons = rule?.FallbackReasons, local,
+                pressure = mix?.Pressure(id) ?? false, blockedR1, blockedR2, maskedForced,
                 result0 = Math.Sign(game.PlayersWinCount[0] - game.PlayersWinCount[1]), step, forced = game.HeadlessForced };
         }
     }
     await Task.WhenAll(Enumerable.Range(0, Math.Min(games, tables)).Select(t => Task.Run(() => Table(t))));
     double seconds = Stopwatch.GetElapsedTime(start).TotalSeconds;
-    File.WriteAllText(Path.Combine(directory, "wave.json"), JsonSerializer.Serialize(new { wave, seconds, matches }, json));
+    File.WriteAllText(Path.Combine(directory, "wave.json"), JsonSerializer.Serialize(new { wave, seconds, matches, exposure = mix?.Exposure(played!) }, json));
     await pipe.Barrier(wave, games);
 }

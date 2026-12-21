@@ -18,6 +18,22 @@ namespace Cynthia.Card
         }
     }
 
+    public static class DuelTargetRows
+    {
+        public static bool HasPair(IGwentServerGame game, int seat, int row, string sourceId)
+        {
+            var visible = game.PlayersPlace[seat][row].IgnoreConcealAndDead();
+            if (visible.Count < 2) return false;
+            if (!(game is IGameExecutionOptions { HeadlessFastMode: true } simulation))
+                return true;
+            // Match both GetSelectPlaceCards calls. The first pick must leave a legal second unit.
+            if (visible.Count(x => !x.Status.IsImmue &&
+                GwentMap.CardMap[x.Status.CardId].CardType == CardType.Unit) >= 2) return true;
+            simulation.RecordUnfulfilledEffect(sourceId);
+            return false;
+        }
+    }
+
     // Optional server capability. Legacy games and the client contract stay unchanged.
     public interface IGameExecutionOptions
     {

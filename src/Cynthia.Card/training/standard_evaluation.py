@@ -105,7 +105,8 @@ def audit(directory):
     fixture = read(Path(__file__).with_name("fair.json"))
     config = read(directory / "config.json")
     mode = config["config"]["mode"]
-    if mode == "versus" and config["sha256"]["rival"] != fixture["reference_sha256"]:
+    pin = "v240_sha256" if config["config"].get("reference240") else "reference_sha256"
+    if mode == "versus" and config["sha256"]["rival"] != fixture[pin]:
         raise ValueError("Unexpected generation reference")
     pool = read(directory / "pool.json")
     if pool != read(Path(__file__).with_name("ai-deck-pool.json")):

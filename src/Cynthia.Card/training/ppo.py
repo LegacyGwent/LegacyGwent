@@ -62,6 +62,15 @@ class Rollout:
         meta = np.concatenate(ids)
         if not (meta[:, 5] == self.version).all():
             raise ValueError("Mixed actor versions")
+        # Match the policy tag to the actual seat for every decision, including
+        # those excluded from optimization. A pressure seat uses actor weights.
+        if matches:
+            excluded = np.array([m["frozen"] for m in matches])
+            labels = np.array([2 if m.get("pressure") else 1 for m in matches])
+            ix = meta[:, 1] - matches[0]["id"]
+            if (np.any(ix < 0) or np.any(ix >= len(matches)) or
+                    not np.array_equal(np.where(excluded[ix] == meta[:, 3], labels[ix], 0), meta[:, 4])):
+                raise ValueError("Learner/opponent tag mismatch")
         keep = meta[:, 4] == 0
         train_ids = meta[keep]
         sample = np.concatenate(sampled)[keep]
@@ -96,7 +105,7 @@ def minibatches(lengths, rng):
         yield idx, (e + 7) // 8 * 8, a
 
 
-def update(model, optimizer, batch, step, waves, rng):
+def update(model, optimizer, batch, step, waves, rng, *, microbatch=1024, amp=False, audit=False):
     start = time.perf_counter()
     x, y, data, keep, lengths = batch
     n = len(data)
@@ -110,6 +119,7 @@ def update(model, optimizer, batch, step, waves, rng):
     ent_coef = .015 - .01 * progress
     for group in optimizer.param_groups:
         group["lr"] = lr
+    card_updates = torch.zeros(model.card.num_embeddings, dtype=torch.int32, device="cuda") if audit else None
     epochs = []
     first_kl = None
     widths = []
@@ -121,16 +131,19 @@ def update(model, optimizer, batch, step, waves, rng):
             optimizer.zero_grad(set_to_none=True)
             sums = []
             # Accumulate a single Adam gradient for the whole minibatch, including its short tail.
-            chunk = 1024 if e <= 72 else 768
+            chunk = min(microbatch, 1024 if e <= 72 else 768)
             for offset in range(0, len(ids), chunk):
                 piece = ids[offset:offset + chunk]
                 idx = torch.as_tensor(piece, device="cuda")
-                src = torch.as_tensor(keep[piece], device="cuda")
-                inputs, choices = x[src, :e], y[src, :a]
-                # FP32 master and Adam moments, BF16 compute including residuals and norms.
-                # Differentiable casts propagate the gradients to the master parameters.
-                weights = {k: p.bfloat16() for k, p in model.named_parameters()}
-                lp, value = torch.func.functional_call(model, weights, (inputs, choices))
+                src = torch.as_tensor(keep[piece], device=x.device)
+                inputs = x[src, :e].to("cuda", non_blocking=True)
+                choices = y[src, :a].to("cuda", non_blocking=True)
+                if amp:
+                    with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                        lp, value = model(inputs, choices)
+                else:
+                    weights = {k: p.bfloat16() for k, p in model.named_parameters()}
+                    lp, value = torch.func.functional_call(model, weights, (inputs, choices))
                 log_ratio = lp.gather(1, action[idx, None].long()).squeeze(1) - old_lp[idx]
                 ratio = log_ratio.exp()
                 kl = (ratio - 1 - log_ratio).mean()
@@ -146,6 +159,8 @@ def update(model, optimizer, batch, step, waves, rng):
             if first_kl is None:
                 first_kl = totals[0].item() / len(ids)
             norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1., error_if_nonfinite=True)
+            if card_updates is not None:
+                card_updates.add_(model.card.weight.grad.detach().abs().amax(dim=1) > 0)
             optimizer.step()
             stats.append(torch.cat([totals[:3], (norm.detach() * len(ids)).view(1)]))
             processed += len(ids)
@@ -159,7 +174,8 @@ def update(model, optimizer, batch, step, waves, rng):
         if metrics[0] > TARGET_KL:
             break
     mean = {k: sum(v[k] for v in epochs) / len(epochs) for k in ("kl", "entropy", "value_mse", "grad_norm")}
-    return dict(step=step+1, avg_entities=np.mean(widths).item(), max_entities=max(widths), rows=n, available=n, optimized_rows=len(epochs)*n, lr=lr, ent_coef=ent_coef,
+    extra = {"card_updates": card_updates.tolist()} if audit else {}
+    return dict(**extra, step=step+1, avg_entities=np.mean(widths).item(), max_entities=max(widths), rows=n, available=n, optimized_rows=len(epochs)*n, lr=lr, ent_coef=ent_coef,
                 **mean, first_kl=first_kl, epochs=epochs, kl_stop=epochs[0]["kl"] if len(epochs) == 1 else None,
                 minibatches=sum(v["minibatches"] for v in epochs), update_s=time.perf_counter()-start)
 
@@ -168,6 +184,9 @@ class Learner:
     """The pipe barrier holds every table until the new policy is fully published."""
     def __init__(self, actor, args, signature, resume=None):
         self.actor, self.args, self.signature = actor, args, signature
+        self.generalize = getattr(args, "generalize", False)
+        self.host = getattr(args, "host_rollout", False)
+        self.amp = getattr(args, "amp", False)
         self.model = deepcopy(actor).train()
         self.actor.bfloat16()
         self.opt = torch.optim.AdamW(self.model.parameters(), lr=2e-4, eps=1e-5, fused=True)
@@ -177,6 +196,8 @@ class Learner:
         self.archive = {0: deepcopy(actor).requires_grad_(False)}
         self.rates = {0: .5}
         if resume is not None:
+            if resume.get("generalize", False) != self.generalize or resume.get("amp", False) != self.amp:
+                raise ValueError("Cannot change training distribution or precision on resume")
             if (resume["signature"] != signature or resume["seed"] != args.seed or
                     resume["games"] != args.games or (resume["waves"] != args.waves and
                     not (resume["step"] == resume["waves"] < args.waves))):
@@ -214,7 +235,7 @@ class Learner:
         tmp = root / "checkpoint.tmp"
         torch.save(dict(state=self.actor.state_dict(), master=self.model.state_dict(),
                         optimizer=self.opt.state_dict(), step=self.step, signature=self.signature,
-                        games=self.args.games, seed=self.args.seed, waves=self.args.waves,
+                        generalize=self.generalize, amp=self.amp, games=self.args.games, seed=self.args.seed, waves=self.args.waves,
                         archive={k: net.state_dict() for k, net in self.archive.items()}, rates=self.rates,
                         pfsp_rng=self.rng.getstate(), permutation_rng=self.permutation.bit_generator.state,
                         cpu_rng=torch.get_rng_state(), cuda_rng=torch.cuda.get_rng_state()), tmp)
@@ -232,7 +253,7 @@ class Learner:
         if self.step != record["wave"] or self.version != self.step or self.rollout.version != self.step:
             raise ValueError("Off-policy wave")
         pfsp = [(1 + m["result0"] * (1 if m["frozen"] == 1 else -1)) / 2
-                for m in matches if m["frozen"] != -1]
+                for m in matches if m["frozen"] != -1 and not m.get("pressure")]
         win = sum(pfsp) / len(pfsp)
         self.rates[self.opponent] = .75*self.rates[self.opponent] + .25*win
         record.update(actor=self.version, opponent=self.opponent, pfsp_score=win,
@@ -241,7 +262,19 @@ class Learner:
         # Windows charges CUDA allocations against system commit. Release slot and
         # packing temporaries before allocating the learner's first activation slab.
         torch.cuda.empty_cache()
-        record.update(update(self.model, self.opt, data, self.step, self.args.waves, self.permutation))
+        options = dict(microbatch=self.args.microbatch, audit=self.generalize)
+        if self.args.compare_amp:
+            # Paired updates start from identical masters, Adam moments, rows and permutations.
+            other, opt = deepcopy((self.model, self.opt))
+            alt = update(other, opt, data, self.step, self.args.waves, deepcopy(self.permutation), amp=True, **options)
+            alt.pop("card_updates", None)
+            record["autocast"] = alt
+            torch.cuda.empty_cache()
+        record.update(update(self.model, self.opt, data, self.step, self.args.waves, self.permutation,
+                             amp=self.amp, **options))
+        if self.args.compare_amp:
+            record["max_parameter_delta"] = max((x-y).detach().abs().max().item() for x,y in
+                                                zip(self.model.parameters(), other.parameters(), strict=True))
         del data
         torch.cuda.empty_cache()
         self.step += 1
@@ -253,7 +286,8 @@ class Learner:
                 old = list(self.archive)[1]
                 del self.archive[old], self.rates[old]
         end = self.step * self.args.games
-        milestone = self.step == self.args.waves or any(end-self.args.games < t <= end for t in (50000, 100000, 200000))
+        targets = (120000,) if self.generalize else (50000, 100000, 200000)
+        milestone = self.step == self.args.waves or any(end-self.args.games < t <= end for t in targets)
         if milestone or self.step % 10 == 0 or self.step == self.args.stop_at:
             record["checkpoint"] = self.save(milestone)
         self.prepare()

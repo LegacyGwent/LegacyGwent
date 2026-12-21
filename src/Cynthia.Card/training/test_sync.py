@@ -34,6 +34,31 @@ class SynchronizationTests(unittest.TestCase):
                 seen.extend(indices)
             np.testing.assert_array_equal(np.sort(seen), np.arange(n))
 
+    def test_wrong_opponent_tag_never_reaches_gae(self):
+        matches = [{"id": 1001, "frozen": 0, "pressure": True, "result0": 1}]
+        for wrong in ((0, 0), (1, 0), (2, 2), (0, 2)):
+            rollout = Rollout(0)
+            meta = np.array([[0, 1001, 1, 0, wrong[0], 0, 8, 2],
+                             [0, 1001, 2, 1, wrong[1], 0, 8, 2]], dtype=np.int32)
+            rollout.add(meta, None, None, None)
+            with self.assertRaisesRegex(ValueError, "tag mismatch"):
+                rollout.finish(matches)
+
+    @unittest.skipUnless(torch.cuda.is_available(), "requires CUDA")
+    def test_constrained_and_frozen_seats_are_excluded_before_gae(self):
+        matches = [{"id": 7, "frozen": 0, "pressure": True, "result0": 1},
+                   {"id": 8, "frozen": 1, "pressure": False, "result0": 0}]
+        meta = np.array([[0, 7, 1, 0, 2, 3, 8, 2], [0, 7, 2, 1, 0, 3, 8, 2],
+                         [1, 8, 1, 0, 0, 3, 8, 2], [1, 8, 2, 1, 1, 3, 8, 2]])
+        sampled = np.zeros((4, 3), dtype=np.float32)
+        sampled[[0, 3], :] = np.nan
+        rollout = Rollout(3)
+        rollout.add(meta, torch.ones(4, 8, 64), torch.ones(4, 2, 8), sampled)
+        _, _, data, kept, _ = rollout.finish(matches)
+        np.testing.assert_array_equal(kept, [1, 2])
+        self.assertTrue(torch.isfinite(data).all())
+        self.assertEqual(data[:, 4].tolist(), [-1., 0.])
+
     def test_stale_and_mixed_actors_are_rejected(self):
         for versions in [[2, 2], [2, 3]]:
             rollout = Rollout(3)

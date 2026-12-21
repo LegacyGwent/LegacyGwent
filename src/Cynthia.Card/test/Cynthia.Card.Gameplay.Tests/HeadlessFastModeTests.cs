@@ -45,6 +45,28 @@ namespace Cynthia.Card.Gameplay.Tests
             Assert.All(fast.PlayerToResendToViewerInfo, buffer => Assert.Empty(buffer));
         }
 
+        [Theory]
+        [InlineData("52012", false)]
+        [InlineData("52012", true)]
+        [InlineData("33020", false)]
+        [InlineData("33020", true)]
+        public async Task TwoVisibleEnemiesDoNotGuaranteeTwoDuelTargets(string sourceId, bool bothImmune)
+        {
+            var game = Table();
+            var source = Add(game, sourceId, RowPosition.MyHand);
+            var a = Add(game, "54012", RowPosition.MyRow1, 1);
+            var b = Add(game, "54012", RowPosition.MyRow1, 1);
+            a.Status.IsImmue = bothImmune;
+            b.Status.IsImmue = true;
+            if (sourceId == "52012") await source.Effect.CardPlayEffect(false, false);
+            else await source.Effect.CardUseEffect();
+            Assert.Equal(new[] { sourceId }, game.HeadlessShortfalls);
+            Assert.Equal(0, game.HeadlessSteps);
+            Add(game, "54012", RowPosition.MyRow2, 1);
+            Add(game, "54012", RowPosition.MyRow2, 1);
+            Assert.True(DuelTargetRows.HasPair(game, 1, 1, sourceId));
+        }
+
         [Fact]
         public async Task ForcedChoicesAreFoldedAndMultiSelectionDoesNotRepeat()
         {
