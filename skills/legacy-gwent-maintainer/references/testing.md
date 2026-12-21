@@ -1,6 +1,6 @@
 # Headless gameplay testing
 
-Last verified: 2026-09-13
+Last verified: 2026-12-21
 
 Load this reference before testing a card whose correctness depends on deploy,
 selection, movement, death, landing, weather, duel, or chained events.
@@ -89,9 +89,9 @@ push. Production commit, `/healthz`, CardMap version, and SignalR map reads are
 post-deploy confirmation, not substitutes for this preflight.
 
 The DIY-AI CI solution build includes this project and the server job runs it as
-a separate `Run headless gameplay tests` step. Keep it deterministic and under a
-few seconds; full random AI-vs-AI balance simulations belong in an opt-in tool,
-not the required CI lane.
+a separate `Run headless gameplay tests` step. Keep it deterministic and fast.
+Run seeded multi-table BO3 stress separately with the opt-in
+`test/Cynthia.Card.Headless` CLI described in the knowledge index.
 
 ## Current lifecycle coverage
 

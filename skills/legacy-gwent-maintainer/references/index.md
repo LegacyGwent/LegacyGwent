@@ -1,6 +1,6 @@
 # Knowledge index
 
-Last verified: 2026-10-06
+Last verified: 2026-12-21
 
 Read this file first, then load only the rows relevant to the task.
 
@@ -33,6 +33,7 @@ Read this file first, then load only the rows relevant to the task.
 | Zone changes, state reset, unlocking, replay and return-to-deck | [zone-state-transitions.md](zone-state-transitions.md) | A-H transition matrix, Repair versus Resurrect, preserved power/counters, and card-specific exceptions |
 | Deployment, landing, damage, shield, duel, repeated effects | [gameplay-lifecycle.md](gameplay-lifecycle.md) | Server gameplay pipeline and timing boundaries |
 | Complex card effects, headless matches, deterministic scenarios | [testing.md](testing.md) | Isolated in-process gameplay tests and fixture |
+| Offline BO3 stress, HeadlessFastMode, parallel seeds | [headless-benchmark.md](headless-benchmark.md) | Benchmark CLI, timing boundaries, failure replay and pending-card isolation |
 | Card-batch publication, preflight, repeated CI | [release-preflight.md](release-preflight.md) | First-push gates and release-loop prevention |
 | Card-pool reset, retirement, deck-code compatibility | [card-pool-migrations.md](card-pool-migrations.md) | Immutable map ordering, classification, data migration |
 | Windows setup, local server, MongoDB, Unity | [development.md](development.md) | Reproducible local workflows |

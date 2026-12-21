@@ -23,7 +23,8 @@ namespace Cynthia.Card
                 x.CardInfo().CardType == CardType.Unit && x.CardInfo().CardUseInfo == CardUseInfo.MyRow).ToList();
             if (!list.Any()) return;
 
-            var card = list.Mess().First();
+            var card = Game is IGameExecutionOptions { HeadlessFastMode: true }
+                ? list[Game.RNG.Next(list.Count)] : list.Mess().First();
 
             await card.Effect.Boost(boost, Card);
 

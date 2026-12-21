@@ -12,10 +12,19 @@ namespace Cynthia.Card
         public override async Task<int> CardPlayEffect(bool isSpying, bool isReveal)
         {
             Card.Status.IsImmue = true;
-            var wing1 = await Game.CreateCard(CardId.AlbastraLeftWing, PlayerIndex, Card.GetLocation(), source: Card);
-            await wing1.Effect.Armor(3, Card);
-            var wing2 = await Game.CreateCard(CardId.AlbastraRightWing, PlayerIndex, Card.GetLocation() + 1, source: Card);
-            await wing2.Effect.Armor(3, Card);
+            async Task SpawnWing(string id, CardLocation position)
+            {
+                var wing = await Game.CreateCard(id, PlayerIndex, position, source: Card);
+                // CreateCard declines a full row. Preserve live behavior outside simulations.
+                if (wing == null && Game is IGameExecutionOptions { HeadlessFastMode: true } simulation)
+                {
+                    simulation.RecordUnfulfilledEffect(Card.Status.CardId);
+                    return;
+                }
+                await wing.Effect.Armor(3, Card);
+            }
+            await SpawnWing(CardId.AlbastraLeftWing, Card.GetLocation());
+            await SpawnWing(CardId.AlbastraRightWing, Card.GetLocation() + 1);
             await ApplyFrost();
             await Card.Effect.SetCountdown(2);
             return 0;
