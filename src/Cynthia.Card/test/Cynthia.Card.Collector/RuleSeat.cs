@@ -18,6 +18,18 @@ internal sealed class RuleSeat
 
     private readonly Random _random;
 
+#if ARENA_HOLDOUT
+    private int _previousExchange = -1;
+    private int _remaining;
+
+    public RuleSeat(AIPlayer player, string name, int seed)
+    {
+        Player = player;
+        Name = name;
+        _random = new Random(seed);
+    }
+#endif
+
     public RuleSeat(int index, int seed)
     {
         _random = new Random(unchecked(seed ^ 0x521B7903));
@@ -37,7 +49,10 @@ internal sealed class RuleSeat
 
     public int Choose(ClientGameData view, Decision d)
     {
-#if SEEDED_RULES
+#if ARENA_HOLDOUT
+        if (d.Kind != DecisionKind.Mulligan) _previousExchange = -1;
+        return ChooseNative(view, d);
+#elif SEEDED_RULES
         return SeededShuffle.Choose(_random, () => ChooseNative(view, d));
 #else
         throw new InvalidOperationException("Blind matches require the isolated SeededRules.targets build.");
@@ -121,7 +136,19 @@ internal sealed class RuleSeat
 
     private int ChooseMulligan(Decision d)
     {
+#if ARENA_HOLDOUT
+        // Headless does not publish transport events. Reconstruct them from the
+        // current public hand before consulting the strategy's local exchange state.
+        if (_previousExchange < 0 || d.Remaining != _remaining - 1)
+            Player.MulliganStart(Player.Data.MyHandCard.ToList(), d.Remaining);
+        else
+            Player.MulliganData(_previousExchange, Player.Data.MyHandCard[_previousExchange]);
+#endif
         int handIndex = Read<int>(UserOperationType.MulliganInfo, Player.GetMulliganInfo);
+#if ARENA_HOLDOUT
+        _remaining = d.Remaining;
+        _previousExchange = handIndex;
+#endif
         return Require(d, handIndex == -1 ? DecisionOption.EndMulligan :
             DecisionOption.At(new CardLocation(RowPosition.MyHand, handIndex)));
     }
@@ -205,6 +232,9 @@ internal sealed class RuleSeat
 
     private int Fallback(Decision d, string reason, RowPosition? preferredRow = null)
     {
+#if ARENA_HOLDOUT
+        throw new InvalidDataException($"External strategy sent an invalid action: {d.Kind}: {reason}");
+#else
         _fallbackReasons.Add($"{d.Kind} (remaining {d.Remaining}): {reason}");
         if (d.IsBid)
         {
@@ -246,5 +276,6 @@ internal sealed class RuleSeat
             if (sameRow.Length > 0) choices = sameRow;
         }
         return choices[_random.Next(choices.Length)];
+#endif
     }
 }

@@ -35,12 +35,19 @@ int waves = int.Parse(args[3]), games = int.Parse(args[4]), tables = int.Parse(a
     batch = int.Parse(args[6]), wait = int.Parse(args[7]), seed = int.Parse(args[8]);
 if (batch is < 128 or > 256 || wait is < 1 or > 2 || waves < 1 || games < 1 || tables < 1)
     throw new ArgumentException("Invalid collection configuration.");
+#if ARENA_HOLDOUT
+if (waves != 1 || (mode, games, seed) is not (("mirror", 300, 821000001) or ("cross", 3000, 822000001)))
+    throw new ArgumentException("External binary accepts sealed evaluations only.");
+var arena = ArenaFixture.Load(Environment.GetEnvironmentVariable("GWENT_ARENA_SNAPSHOT")!);
+bool eval = true;
+#else
 if (mode is not ("probe" or "train" or "eval" or "random" or "greedy" or "versus")) throw new ArgumentException(mode);
 bool boss = mode == "eval";
 bool fair = mode is "random" or "greedy" or "versus";
 bool eval = boss || fair;
 if (fair && (waves != 1 || games != 2 * 30 * 30)) throw new ArgumentException("Incomplete standard fixture.");
 if (boss && (waves != 1 || games % 360 != 0)) throw new ArgumentException("Incomplete blind set.");
+#endif
 var decks = mode == "probe" ? null : StandardPool.Read(Path.Combine(directory, "pool.json")).Decks;
 var service = new GwentCardDataService();
 using var pipe = new BatchPipe(name, batch, wait);
@@ -67,9 +74,16 @@ for (int wave = startWave; wave < waves; ++wave)
             int gameId = checked(wave * games + id);
             int matchSeed = checked(seed + (eval ? id / 2 : gameId));
             int step = 0, local = 0;
+#if ARENA_HOLDOUT
+            var entry = arena[mode == "mirror" ? id / 6 : id / 2 % arena.Length];
+            var a = (mode == "mirror" ? entry.Deck : decks![id / (2 * arena.Length)]).Create();
+            var b = entry.Deck.Create();
+            var rule = entry.Create(matchSeed);
+#else
             var a = decks == null ? GwentDeck.CreateBasicDeck(0) : decks[fair ? id / 60 : boss ? id / 12 % 30 : deckIds[2 * id]].Create();
             var b = decks == null ? GwentDeck.CreateBasicDeck(0) : decks[fair ? id / 2 % 30 : deckIds[2 * id + 1]].Create();
             var rule = boss ? new RuleSeat(id / 2 % 6, matchSeed) : null;
+#endif
             var baseline = mode is "random" or "greedy" ? new StandardBaseline(mode, unchecked(matchSeed ^ 0x31415926)) : null;
             var trace = eval ? new List<object>() : null;
             var firstMover = eval ? (int?)(id % 2) : null;
@@ -137,6 +151,10 @@ for (int wave = startWave; wave < waves; ++wave)
                 (firstMover.HasValue && firstMover != game.RedCoin[0]))
                 throw new InvalidDataException($"Unsettled BO3 {wave}/{id}.");
             matches[id] = new { mode, id = gameId, table, seed = matchSeed, first = game.RedCoin[0], rounds = result.ValidCount,
+#if ARENA_HOLDOUT
+                rank = entry.Rank, pilot = rule!.Player.GetType().Name,
+                mirrorIdentity = a.Leader == b.Leader && a.Deck.SequenceEqual(b.Deck),
+#endif
                 deck = a.Name, opponent = rule?.Name ?? b.Name, frozen = opponents[id],
                 score0 = game.RedCoin[0] == 0 ? result.RedScore : result.BlueScore,
                 score1 = game.RedCoin[0] == 1 ? result.RedScore : result.BlueScore,

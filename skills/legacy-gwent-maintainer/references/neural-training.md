@@ -42,6 +42,39 @@ schedule when resuming mid-run. A completed checkpoint accepts a larger total
 Verify resumed segments with --prior-updates set to the saved Adam clock.
 Concurrent table scheduling can change stochastic training trajectories.
 
+## External arena gate
+
+Use the permanent D:\LegacyGwent\worktrees\nn-trainer checkout. With the same
+PyTorch environment, run the following command with a fresh artifact path.
+
+```powershell
+python src/Cynthia.Card/training/arena_exam.py --out D:\LegacyGwent\artifacts\nn-checkpoints\work-exam --replay
+```
+
+The CLI pins the Stage 1-v2 checkpoint, read-only snapshot and two native
+policies, then builds a separate evaluation executable under the output path.
+The executable accepts only the prescribed mirror and cross fixtures. Ordinary
+builds have no arena source dependency. Keep this input out of training,
+imitation, policy selection, construction and mutation seeds. Never build
+inside the live arena tree. Archive the manifest, results, audit logs and
+compressed primary traces. Remove generated policy copies, isolated build
+products and redundant replay data after verifying both trace digests.
+
+**Symptom** The stock ArenaPlayer is sealed. BoardPlayer depends on hooks
+absent from the stock class. **Cause** The arena worker composes its policy
+with engine-board/worker.patch. Headless collection also skips transport
+notifications that maintain the native hand. **Fix** Apply only the Policy.cs
+hunks to a temporary copy and load the submitted pilot with BoardPlayer.Create.
+Initialize the native hand once per mulligan and relay exchanged cards on the
+next choice. Keep native menu order separate from the model pointer order.
+**Prevention** Reject invalid native decisions, prohibit random substitution,
+and compare both sides on the same trainer engine. The live arena worker can
+have separate engine compatibility patches. Do not claim historical league
+replay parity. **Verification** Audit paired seeds, original rank and pilot,
+bid 1, complete BO3 scores, zero fallback and per-game equality excluding
+table assignment across two schedules. Use 240 or more outright mirror wins
+out of 300 for the gate. The cross matrix is descriptive only.
+
 ## Ownership and invariants
 
 - `CreateCollector` is opt-in, with one outstanding decision per table.

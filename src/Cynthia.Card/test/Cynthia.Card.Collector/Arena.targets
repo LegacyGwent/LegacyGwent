@@ -1,0 +1,10 @@
+<Project>
+  <!-- Only the external examination build sees these two temporary inputs. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Cynthia.Card.Collector'">
+    <DefineConstants>$(DefineConstants);ARENA_HOLDOUT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Cynthia.Card.Collector'">
+    <Compile Include="$(ArenaPolicyDirectory)/Policy.cs" Link="Holdout/Policy.cs" />
+    <Compile Include="$(ArenaPolicyDirectory)/BoardPlayer.cs" Link="Holdout/BoardPlayer.cs" />
+  </ItemGroup>
+</Project>
