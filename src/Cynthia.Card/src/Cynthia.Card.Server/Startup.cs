@@ -27,6 +27,9 @@ namespace Cynthia.Card.Server
                 options.ClientTimeoutInterval = TimeSpan.FromSeconds(90);
             });
             services.AddSingleton<GwentServerService>();
+            services.AddSingleton<LoginAuditWriter>();
+            services.AddSingleton<ILoginAudit>(provider => provider.GetRequiredService<LoginAuditWriter>());
+            services.AddHostedService(provider => provider.GetRequiredService<LoginAuditWriter>());
             services.AddSingleton<GwentDatabaseService>();
             services.AddSingleton<GwentCardDataService>();
             services.AddSingleton<GwentLocalizationService>();
