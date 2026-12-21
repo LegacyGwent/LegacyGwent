@@ -18,7 +18,7 @@ The last command prints JSON and creates a fresh `work/headless-*` directory.
 Use `--out <new-directory>` for a named run. The CLI uses synthetic standard
 decks, one shared read-only card data service and the in-process
 `GwentServerGame`. It starts no web host or database. Existing constructors
-leave HeadlessFastMode off. Only `CreateHeadless` enables it. Preserve the
+leave HeadlessFastMode off. The two explicit offline factories enable it. Preserve the
 state changes in ShowCardMove, draw, round cleanup, mulligan, and CreateCard
 when skipping UI calls.
 

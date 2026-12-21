@@ -1,0 +1,10 @@
+{
+  "seed": 170210001,
+  "games": 720,
+  "opponents": ["ai1", "ai2", "ai3", "ai4", "ai5", "GeraltNovaAI"],
+  "decks": 30,
+  "pairedSeedsPerMatchup": 2,
+  "bid": 1,
+  "policy": "greedy",
+  "drawCredit": 0
+}

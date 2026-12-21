@@ -19,7 +19,9 @@ namespace Cynthia.Card
             await target.Effect.Damage(5, Card);
             //最右生成
 
-            await Game.CreateCardAtEnd(CardId.Specter, PlayerIndex, Game.GetRandomCanPlayLocation(Card.PlayerIndex,true).RowPosition, source: Card);
+            var location = Game.GetRandomCanPlayLocation(Card.PlayerIndex, true);
+            if (location == null && SimulationPlacement.NoSpace(Game, PlayerIndex, Card.Status.CardId)) return 0;
+            await Game.CreateCardAtEnd(CardId.Specter, PlayerIndex, location.RowPosition, source: Card);
             return 0;
         }
     }

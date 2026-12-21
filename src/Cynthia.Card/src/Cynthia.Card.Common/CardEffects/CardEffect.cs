@@ -793,6 +793,7 @@ namespace Cynthia.Card
         public virtual async Task Resurrect(CardLocation location, GameCard source)//复活
         {
             if (Card.Status.CardRow == RowPosition.Banish || !Card.Status.CardRow.IsInCemetery()) return;
+            if (location == null && SimulationPlacement.NoSpace(Game, PlayerIndex, source?.Status.CardId ?? Card.Status.CardId)) return;
             if (Card.Status.IsLock)
             {
                 await Card.Effect.Lock(source);
@@ -910,6 +911,7 @@ namespace Cynthia.Card
         }
         public virtual async Task Summon(CardLocation location, GameCard source)//召唤到什么地方
         {   //召唤
+            if (location == null && SimulationPlacement.NoSpace(Game, PlayerIndex, source?.Status.CardId ?? Card.Status.CardId)) return;
             var rowCards = Game.RowToList(Card.PlayerIndex, location.RowPosition);
             if (rowCards.Count >= Game.RowMaxCount || Card.IsDead) return;
             if (location.CardIndex > rowCards.Count)

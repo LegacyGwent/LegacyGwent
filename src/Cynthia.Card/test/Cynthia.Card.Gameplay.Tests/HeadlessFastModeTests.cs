@@ -183,6 +183,62 @@ namespace Cynthia.Card.Gameplay.Tests
             Assert.Equal(1, game.HeadlessSteps);
         }
 
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        public async Task MandatorySpyDrawAfterMillRespectsAvailableCards(int cards)
+        {
+            var game = Table();
+            var spy = Add(game, "43001", RowPosition.MyRow1, 1);
+            game.PlayersDeck[0].Clear();
+            for (int i = 0; i < cards; ++i) Add(game, "54012", RowPosition.MyDeck);
+            await spy.Effect.CardPlayEffect(true, false);
+            Assert.Equal(Math.Min(1, cards), game.PlayersHandCard[0].Count);
+            Assert.Equal(Math.Max(0, cards - 1), game.PlayersDeck[0].Count);
+            Assert.Equal(cards == 1 ? 1 : 0, game.HeadlessForced);
+            Assert.Equal(cards == 0 ? new[] { "43001" } : Array.Empty<string>(), game.HeadlessShortfalls);
+        }
+
+        [Fact]
+        public async Task FullBoardSuppressesSpawnButStillSpendsCountdown()
+        {
+            var game = Table();
+            var beast = Add(game, "24010", RowPosition.MyRow1);
+            beast.Status.Countdown = 2;
+            for (int row = 0; row < 3; row++)
+                while (game.PlayersPlace[0][row].Count < game.RowMaxCount)
+                    Add(game, "54012", (RowPosition)row);
+            await game.SendEvent(new TriggerCountdown(beast));
+            Assert.Equal(1, beast.Status.Countdown);
+            Assert.Equal("24010", Assert.Single(game.HeadlessShortfalls));
+            Assert.All(game.PlayersPlace[0], row => Assert.Equal(game.RowMaxCount, row.Count));
+            game.PlayersPlace[0][2].RemoveAt(0);
+            await game.SendEvent(new TriggerCountdown(beast));
+            Assert.Equal(0, beast.Status.Countdown);
+            Assert.Equal(CardId.ArachasHatchling, game.PlayersPlace[0][2].Last().Status.CardId);
+            Assert.Single(game.HeadlessShortfalls);
+        }
+
+        [Fact]
+        public async Task FailedRandomPlacementCannotMoveOrUnlockAnOffboardUnit()
+        {
+            var game = Table();
+            var summon = game.PlayersDeck[0][0];
+            var dead = Add(game, "54012", RowPosition.MyCemetery);
+            dead.Status.IsLock = true;
+            Assert.False(SimulationPlacement.NoSpace(game, 0, "source"));
+            for (int row = 0; row < 3; row++)
+                while (game.PlayersPlace[0][row].Count < game.RowMaxCount)
+                    Add(game, "54012", (RowPosition)row);
+            await summon.Effect.Summon(game.GetRandomCanPlayLocation(0), summon);
+            await dead.Effect.Resurrect(game.GetRandomCanPlayLocation(0), dead);
+            Assert.Contains(dead, game.PlayersCemetery[0]);
+            Assert.Contains(summon, game.PlayersDeck[0]);
+            Assert.True(dead.Status.IsLock);
+            Assert.Equal(2, game.HeadlessShortfalls.Count);
+        }
+
         [Fact]
         public async Task ImperialGolemDoesNotShareLastRevealAcrossTables()
         {

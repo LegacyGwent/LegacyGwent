@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Alsein.Extensions;
 using Alsein.Extensions.Extensions;
 using Cynthia.Card.AI;
+using Cynthia.Card.AI.Neural;
 using Cynthia.Card.Common.GwentGame;
 
 namespace Cynthia.Card.Server
@@ -166,11 +167,24 @@ namespace Cynthia.Card.Server
                 // System-owned opening bid artwork is always premium, independent of either wallet.
                 selectList.Add(new CardStatus(cardId) { Name = i.ToString(), Strength = i, IsPremium = true });
             }
-            var task1 = GetSelectMenuCards(Player1Index, selectList, isCanOver: false, title: "请选择你认为后手价值的点数");
-            var task2 = GetSelectMenuCards(Player2Index, selectList, isCanOver: false, title: "请选择你认为后手价值的点数");
-            await Task.WhenAll(task1, task2);
-            var result1 = task1.Result[0] + Balance.ComparePointMin;
-            var result2 = task2.Result[0] + Balance.ComparePointMin;
+            int result1, result2;
+            if (_collectorChoose != null)
+            {
+                // No bid is settled until both seats answer; the two requests are
+                // serialized so a table never needs two simultaneous model decisions.
+                var info = new MenuSelectCardInfo { SelectList = selectList, SelectCount = 1,
+                    IsCanOver = false, Title = "请选择你认为后手价值的点数" };
+                result1 = (await GetSelectMenuCards(Player1Index, info, isBid: true))[0] + Balance.ComparePointMin;
+                result2 = (await GetSelectMenuCards(Player2Index, info, isBid: true))[0] + Balance.ComparePointMin;
+            }
+            else
+            {
+                var task1 = GetSelectMenuCards(Player1Index, selectList, isCanOver: false, title: "请选择你认为后手价值的点数");
+                var task2 = GetSelectMenuCards(Player2Index, selectList, isCanOver: false, title: "请选择你认为后手价值的点数");
+                await Task.WhenAll(task1, task2);
+                result1 = task1.Result[0] + Balance.ComparePointMin;
+                result2 = task2.Result[0] + Balance.ComparePointMin;
+            }
             if (result1 > result2)
             {
                 GameRound = TwoPlayer.Player2;
@@ -180,6 +194,14 @@ namespace Cynthia.Card.Server
                 GameRound = TwoPlayer.Player1;
             }
 
+            if (_collectorFirstMover.HasValue)
+            {
+                // Paired evaluations use the same original bid from both seats and
+                // override only the tie-break so each deck can play both directions.
+                if (result1 != 1 || result2 != 1)
+                    throw new InvalidOperationException("Paired collector evaluations require both bids to equal 1.");
+                GameRound = _collectorFirstMover.Value == Player1Index ? TwoPlayer.Player1 : TwoPlayer.Player2;
+            }
             playerIndex = GameRound.ToPlayerIndex(this);
             RedCoin[0] = playerIndex;
             balancePoint = Math.Max(result2, result1);
@@ -537,6 +559,7 @@ namespace Cynthia.Card.Server
                 //获取信息
                 roundInfo = (await ReceiveAsync(playerIndex)).Arguments.ToArray()[0].ToType<RoundInfo>();//接收玩家的选择,提取结果
             }
+            else if (_collectorChoose != null) roundInfo = await PickCollectorTurn(playerIndex);
             else roundInfo = PickTurn(playerIndex);
 
             if (roundInfo.IsPass)
@@ -572,7 +595,13 @@ namespace Cynthia.Card.Server
         {
             if (IsSettled) return;
             //双方调度指定次数
-            await Task.WhenAll(MulliganCard(Player1Index, player1Mulligan), MulliganCard(Player2Index, player2Mulligan));
+            if (_collectorChoose != null)
+            {
+                await MulliganCard(Player1Index, player1Mulligan);
+                await MulliganCard(Player2Index, player2Mulligan);
+            }
+            else
+                await Task.WhenAll(MulliganCard(Player1Index, player1Mulligan), MulliganCard(Player2Index, player2Mulligan));
             //双方轮流进行游戏
             //1.根据GamRound进行一次流程
             await SendEvent(new BeforeRoundStart(RoundCount));
@@ -804,7 +833,9 @@ namespace Cynthia.Card.Server
                 else
                 {
                     int handSize = PlayersHandCard[playerIndex].Count;
-                    mulliganCardIndex = Pick(playerIndex, HeadlessChoice.Mulligan, handSize + 1);
+                    mulliganCardIndex = _collectorChoose != null
+                        ? await PickCollectorMulligan(playerIndex, count - i, blackCardPool)
+                        : Pick(playerIndex, HeadlessChoice.Mulligan, handSize + 1);
                     if (mulliganCardIndex == handSize) break;
                 }
                 if (mulliganCardIndex == -1)
@@ -925,7 +956,10 @@ namespace Cynthia.Card.Server
                 )
             ).Select(x => selectList[x]).ToList();
         }
-        public async Task<IList<int>> GetSelectMenuCards(int playerIndex, MenuSelectCardInfo info)
+        public Task<IList<int>> GetSelectMenuCards(int playerIndex, MenuSelectCardInfo info)
+            => GetSelectMenuCards(playerIndex, info, isBid: false);
+
+        private async Task<IList<int>> GetSelectMenuCards(int playerIndex, MenuSelectCardInfo info, bool isBid)
         {
             foreach (var card in info.SelectList)
                 if (!card.IsCardBack && !card.Conceal && card.IsPremium == null)
@@ -934,6 +968,9 @@ namespace Cynthia.Card.Server
             {
                 return new List<int>();
             }
+            if (_collectorChoose != null)
+                return await PickCollectorMany(playerIndex, DecisionKind.Menu, Enumerable.Range(0, info.SelectList.Count).ToList(),
+                    info.SelectCount, info.IsCanOver, DecisionOption.Menu, menu: info, isBid: isBid);
             if (HeadlessFastMode)
                 return PickMany(playerIndex, HeadlessChoice.Menu, Enumerable.Range(0, info.SelectList.Count).ToList(),
                     info.SelectCount, info.IsCanOver);
@@ -945,6 +982,9 @@ namespace Cynthia.Card.Server
         }
         public async Task<IList<CardLocation>> GetSelectPlaceCards(int playerIndex, PlaceSelectCardsInfo info)//指示器向边缘扩展格数
         {
+            if (_collectorChoose != null)
+                return await PickCollectorMany(playerIndex, DecisionKind.Place, info.CanSelect.CardsPartToLocation().ToList(),
+                    info.SelectCount, false, DecisionOption.At, placeInfo: info);
             if (HeadlessFastMode)
                 return PickMany(playerIndex, HeadlessChoice.Place, info.CanSelect.CardsPartToLocation().ToList(),
                     info.SelectCount, false);
@@ -958,6 +998,12 @@ namespace Cynthia.Card.Server
         public async Task<RowPosition> GetSelectRow(int playerIndex, GameCard card, IList<RowPosition> rowPart)//选择排
         {
             if (rowPart.Count == 0) return RowPosition.Banish;
+            if (_collectorChoose != null)
+            {
+                var options = rowPart.Select(row => DecisionOption.Row(row)).ToArray();
+                int index = await PickDecision(playerIndex, DecisionKind.Row, options, source: GetCardLocation(playerIndex, card));
+                return rowPart[index];
+            }
             if (HeadlessFastMode) return rowPart[Pick(playerIndex, HeadlessChoice.Row, rowPart.Count)];
             await SendRequestAsync(playerIndex, Operation.Create(ServerOperationType.SelectRow, GetCardLocation(playerIndex, card), rowPart));
             return (await ReceiveAsync(playerIndex)).Arguments.ToArray()[0].ToType<RowPosition>();
@@ -965,6 +1011,7 @@ namespace Cynthia.Card.Server
         public async Task<CardLocation> GetPlayCard(GameCard card, bool isAnother = false)//选择放置一张牌
         {
             var playerIndex = isAnother ? AnotherPlayer(card.PlayerIndex) : card.PlayerIndex;
+            if (_collectorChoose != null) return await PickCollectorLocation(playerIndex, card);
             if (HeadlessFastMode) return PickLocation(playerIndex, card);
             await SendRequestAsync(playerIndex, Operation.Create(ServerOperationType.PlayCard, GetCardLocation(playerIndex, card)));
             return (await ReceiveAsync(playerIndex)).Arguments.ToArray()[0].ToType<CardLocation>();
@@ -1917,9 +1964,12 @@ namespace Cynthia.Card.Server
 
         private GwentServerGame(Player player1, Player player2, GwentCardDataService gwentCardTypeService,
             Action<GameResult> gameResultEvent, bool isSpecial, string matchId, int? seed,
-            Func<int, HeadlessChoice, int, int> choose, int maxSteps)
+            Func<int, HeadlessChoice, int, int> choose, int maxSteps,
+            Func<Decision, Task<int>> collectorChoose = null, int? collectorFirstMover = null)
         {
             _choose = choose;
+            _collectorChoose = collectorChoose;
+            _collectorFirstMover = collectorFirstMover;
             _maxSteps = maxSteps;
             dailyMatchId = string.IsNullOrWhiteSpace(matchId) ? Guid.NewGuid().ToString("N") : matchId;
             Random rnd = new Random();
@@ -2084,6 +2134,10 @@ namespace Cynthia.Card.Server
         }
         public async Task<GameCard> CreateCard(string cardId, int playerIndex, CardLocation position, bool sendEvent, Action<CardStatus> setting = null, GameCard source = null)
         {
+            // Random placement returns null when every row is full. Preserve the
+            // same no-creation result as a direct attempt on a full row.
+            if (position == null && SimulationPlacement.NoSpace(this, playerIndex, source?.Status.CardId ?? cardId))
+                return null;
             //定位到这一排
             var row = RowToList(playerIndex, position.RowPosition);
             if (position.RowPosition.IsOnPlace() && row.Count >= RowMaxCount)

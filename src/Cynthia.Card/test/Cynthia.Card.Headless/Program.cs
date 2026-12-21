@@ -1,3 +1,4 @@
+using Cynthia.Card.AI.Neural;
 using System.Diagnostics;
 using System.Text.Json;
 using Cynthia.Card;
@@ -121,9 +122,9 @@ var summary = new {
     decisionsPerSecond = count / seconds, bo3PerHour = good.Length * 3600.0 / seconds,
     factionSeats = good.SelectMany(m => new[] { m.FirstFaction, m.SecondFaction }).CountBy(x => x).ToDictionary(),
     shortfalls = good.SelectMany(m => m.Shortfalls).CountBy(k => k).ToDictionary(),
-    mapKeys = GwentMap.CardMap.Count, eligible = DeckRuleset.Active.Length,
-    inDecks = dealt.Count, activeInPlays = DeckRuleset.Active.Count(played.Contains),
-    playedKeys = played.Count, absentFromPlays = DeckRuleset.Active.Where(k => !played.Contains(k)).ToArray(),
+    mapKeys = GwentMap.CardMap.Count, eligible = StressDecks.Active.Length,
+    inDecks = dealt.Count, activeInPlays = StressDecks.Active.Count(played.Contains),
+    playedKeys = played.Count, absentFromPlays = StressDecks.Active.Where(k => !played.Contains(k)).ToArray(),
     gate = games >= 1000 && peak >= 256 && good.Length == games && count / seconds >= 3000
 };
 var report = JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true });

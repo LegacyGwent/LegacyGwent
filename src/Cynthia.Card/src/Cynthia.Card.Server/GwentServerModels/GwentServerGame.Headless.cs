@@ -20,7 +20,7 @@ namespace Cynthia.Card.Server
         private List<string> _plays;
         public IReadOnlyList<string> HeadlessPlays => _plays ?? (IReadOnlyList<string>)Array.Empty<string>();
 
-        public bool HeadlessFastMode => _choose != null;
+        public bool HeadlessFastMode => _choose != null || _collectorChoose != null;
         public int HeadlessSteps { get; private set; }
         public int HeadlessForced { get; private set; }
         private List<string> _shortfalls;
@@ -76,16 +76,26 @@ namespace Cynthia.Card.Server
 
         private int Pick(int seat, HeadlessChoice kind, int count)
         {
+            if (FoldHeadlessChoice(kind, count)) return 0;
+            return ValidateHeadlessChoice(kind, count, _choose(seat, kind, count));
+        }
+
+        private bool FoldHeadlessChoice<TKind>(TKind kind, int count)
+        {
             _stop.ThrowIfCancellationRequested();
             if (++HeadlessSteps > _maxSteps)
                 throw new InvalidOperationException($"Headless step limit {_maxSteps} exceeded at {kind}.");
             if (count == 1)
             {
                 HeadlessForced++;
-                return 0;
+                return true;
             }
             if (count < 1) throw new InvalidOperationException($"Empty {kind} choice.");
-            int index = _choose(seat, kind, count);
+            return false;
+        }
+
+        private static int ValidateHeadlessChoice<TKind>(TKind kind, int count, int index)
+        {
             if ((uint)index >= (uint)count)
                 throw new InvalidOperationException($"Illegal {kind} choice {index} of {count}.");
             return index;
@@ -124,7 +134,13 @@ namespace Cynthia.Card.Server
             var use = card.CardInfo().CardUseInfo;
             if (use is CardUseInfo.MyPlace or CardUseInfo.EnemyPlace or CardUseInfo.AnyPlace)
                 return new CardLocation(RowPosition.SpecialPlace, 0);
+            var slots = HeadlessLocations(seat, use);
+            return slots.Count == 0 ? new CardLocation(RowPosition.MyCemetery, 0)
+                : slots[Pick(seat, HeadlessChoice.Row, slots.Count)];
+        }
 
+        private List<CardLocation> HeadlessLocations(int seat, CardUseInfo use)
+        {
             var slots = new List<CardLocation>();
             void AddSide(int side)
             {
@@ -139,8 +155,7 @@ namespace Cynthia.Card.Server
             }
             if (use is CardUseInfo.MyRow or CardUseInfo.AnyRow) AddSide(seat);
             if (use is CardUseInfo.EnemyRow or CardUseInfo.AnyRow) AddSide(AnotherPlayer(seat));
-            return slots.Count == 0 ? new CardLocation(RowPosition.MyCemetery, 0)
-                : slots[Pick(seat, HeadlessChoice.Row, slots.Count)];
+            return slots;
         }
     }
 }

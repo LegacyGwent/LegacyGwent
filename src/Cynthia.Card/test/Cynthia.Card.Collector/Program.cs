@@ -1,0 +1,139 @@
+using System.Diagnostics;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Cynthia.Card;
+using Cynthia.Card.AI.Neural;
+using Cynthia.Card.Server;
+
+[assembly: System.Runtime.Versioning.SupportedOSPlatform("windows")]
+
+var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+if (args is ["catalog", var path])
+{
+    var cards = GwentMap.CardMap.Where(kv => DiyAiCardPool.IsUserDeckCard(kv.Key)).Select(kv =>
+    {
+        var c = kv.Value;
+        return new { id = kv.Key, c.Name, faction = c.Faction.ToString(), group = c.Group.ToString(),
+            c.Strength, c.Info, tags = c.Categories.Select(t => t.ToString()) };
+    });
+    File.WriteAllText(path, JsonSerializer.Serialize(new { schema = PublicObservation.Version,
+        version = GwentMap.CardMapVersion.ToString(), ids = GwentMap.CardIdIndexMap, cards }, json));
+    return;
+}
+if (args is ["validate", var file])
+{
+    var pool = StandardPool.Read(file);
+    Console.WriteLine(JsonSerializer.Serialize(new { pool.Ruleset, decks = pool.Decks.Length,
+        leaders = pool.Decks.Select(d => d.Leader).Distinct().Count(),
+        distinctCards = pool.Decks.SelectMany(d => d.Deck).Distinct().Count(),
+        factions = pool.Decks.CountBy(d => d.Faction).ToDictionary() }, json));
+    return;
+}
+if (args.Length != 9) throw new ArgumentException("mode pipe directory waves games tables batch waitMs seed");
+string mode = args[0], name = args[1], directory = args[2];
+int waves = int.Parse(args[3]), games = int.Parse(args[4]), tables = int.Parse(args[5]),
+    batch = int.Parse(args[6]), wait = int.Parse(args[7]), seed = int.Parse(args[8]);
+if (batch is < 128 or > 256 || wait is < 1 or > 2 || waves < 1 || games < 1 || tables < 1)
+    throw new ArgumentException("Invalid collection configuration.");
+if (mode is not ("probe" or "train" or "eval")) throw new ArgumentException(mode);
+bool eval = mode == "eval";
+if (eval && (waves != 1 || games % 360 != 0)) throw new ArgumentException("Incomplete blind set.");
+var decks = mode == "probe" ? null : StandardPool.Read(Path.Combine(directory, "pool.json")).Decks;
+var service = new GwentCardDataService();
+using var pipe = new BatchPipe(name, batch, wait);
+for (int wave = 0; wave < waves; ++wave)
+{
+    int next = -1;
+    // Version belongs to the actual frozen actor, independent of the collection wave.
+    var version = mode == "train" ? int.Parse(File.ReadAllText(Path.Combine(directory, "version.txt"))) : 0;
+    var rng = new Random(unchecked(seed * 397 ^ wave));
+    int[] opponents = Enumerable.Range(0, games).Select(i => mode == "train" && i < games * 3 / 10 ? i % 2 : -1).ToArray();
+    rng.Shuffle(opponents);
+    int[] deckIds = Enumerable.Range(0, games * 2).Select(i => i % 30).ToArray();
+    rng.Shuffle(deckIds);
+    var matches = new object[games];
+    var start = Stopwatch.GetTimestamp();
+    async Task Table(int table)
+    {
+        while (true)
+        {
+            int id = Interlocked.Increment(ref next);
+            if (id >= games) return;
+            int gameId = checked(wave * games + id);
+            int matchSeed = checked(seed + (eval ? id / 2 : gameId));
+            int step = 0, local = 0;
+            var a = decks == null ? GwentDeck.CreateBasicDeck(0) : decks[eval ? id / 12 % 30 : deckIds[2 * id]].Create();
+            var b = decks == null ? GwentDeck.CreateBasicDeck(0) : decks[deckIds[2 * id + 1]].Create();
+            var rule = eval ? new RuleSeat(id / 2 % 6, matchSeed) : null;
+            var trace = eval ? new List<object>() : null;
+            var firstMover = eval ? (int?)(id % 2) : null;
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+            GwentServerGame? game = null;
+            async Task<int> Choose(Decision d)
+            {
+                var view = PublicEncoder.View(game!, d);
+                bool hasLeader = view.IsMyLeader;
+                int index;
+                if (rule != null && d.Seat == 1)
+                {
+                    ++local;
+                    index = rule.Choose(view, d);
+                }
+                else if (eval && d.IsBid)
+                {
+                    ++local;
+                    index = Array.FindIndex(d.Options, o => d.Menu.SelectList[o.Index].Name == "1");
+                }
+                else
+                {
+                    var obs = PublicEncoder.Encode(view, game!.CurrentRoundCount, d);
+                    int policy = d.Seat == opponents[id] ? 1 : 0;
+                    var reply = await pipe.Infer(obs, table, gameId, ++step, d.Seat, policy, version);
+                    index = obs.ToOption(reply.Action);
+                }
+                if (trace != null)
+                {
+                    var op = d.Options[index];
+                    var card = d.Kind == DecisionKind.Turn && op.Kind == PointerKind.Card
+                        ? view.GetCard(op.Location) : null;
+                    trace.Add(new {
+                        round = game!.CurrentRoundCount + 1, seat = d.Seat, d.First, kind = d.Kind.ToString(),
+                        choice = op.Kind.ToString(), index, row = op.Location?.RowPosition.ToString(),
+                        position = op.Location?.CardIndex, menu = op.Index, d.IsBid,
+                        card = card == null || (d.Seat == 1 && card.IsConcealCard) ? null : card.CardId,
+                        my = view.MyPoint, enemy = view.EnemyPoint, passed = view.IsEnemyPlayerPass,
+                        hand = view.MyHandCard.Count, other = view.EnemyHandCard.Count,
+                        leader = hasLeader, otherLeader = view.IsEnemyLeader
+                    });
+                }
+                return index;
+            }
+            game = GwentServerGame.CreateCollector(a, b, service, matchSeed, Choose, firstMover, rule?.Player, cancellationToken: deadline.Token);
+            GameResult result;
+            try { result = await game.Play().WaitAsync(deadline.Token); }
+            catch (Exception error)
+            {
+                File.WriteAllText(Path.Combine(directory, $"failure-{gameId}.json"), JsonSerializer.Serialize(
+                    new { gameId, matchSeed, deck = a.Name, opponent = rule?.Name ?? b.Name,
+                        step, trace, error = error.ToString() }, json));
+                throw new InvalidOperationException($"BO3 {gameId}, seed={matchSeed}, {a.Name} vs {rule?.Name ?? b.Name}, step={step}", error);
+            }
+            if (!game.IsFinished || result.isSurrender || result.isSpecial || result.ValidCount is not (2 or 3) ||
+                game.RoundCount != result.ValidCount || game.OperactionList.IsRunning ||
+                game.PlayersStay.Any(zone => zone.Count != 0) || Math.Max(result.RedWinCount, result.BlueWinCount) != 2 ||
+                step + local + game.HeadlessForced != game.HeadlessSteps ||
+                (firstMover.HasValue && firstMover != game.RedCoin[0]))
+                throw new InvalidDataException($"Unsettled BO3 {wave}/{id}.");
+            matches[id] = new { id = gameId, table, seed = matchSeed, first = game.RedCoin[0], rounds = result.ValidCount,
+                deck = a.Name, opponent = rule?.Name ?? b.Name, frozen = opponents[id],
+                score0 = game.RedCoin[0] == 0 ? result.RedScore : result.BlueScore,
+                score1 = game.RedCoin[0] == 1 ? result.RedScore : result.BlueScore,
+                starts = game.RedCoin, shortfalls = game.HeadlessShortfalls, trace, fallbacks = rule?.Fallbacks, reasons = rule?.FallbackReasons, local,
+                result0 = Math.Sign(game.PlayersWinCount[0] - game.PlayersWinCount[1]), step, forced = game.HeadlessForced };
+        }
+    }
+    await Task.WhenAll(Enumerable.Range(0, Math.Min(games, tables)).Select(t => Task.Run(() => Table(t))));
+    double seconds = Stopwatch.GetElapsedTime(start).TotalSeconds;
+    File.WriteAllText(Path.Combine(directory, "wave.json"), JsonSerializer.Serialize(new { wave, seconds, matches }, json));
+    await pipe.Barrier(wave, games);
+}
