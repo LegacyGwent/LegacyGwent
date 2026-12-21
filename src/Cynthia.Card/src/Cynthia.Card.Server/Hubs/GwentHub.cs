@@ -17,7 +17,15 @@ namespace Cynthia.Card.Server
         public Task<bool> Register(string username, string password, string playername) => _gwentServerService.Register(username, password, playername);
 
         //登录
-        public async Task<UserInfo> Login(string username, string password) => await _gwentServerService.Login(new User(username, Context.ConnectionId), password, Context.ConnectionAborted);
+        public Task<UserInfo> Login(string username, string password)
+        {
+            var peer = Context.GetHttpContext()?.Connection.RemoteIpAddress;
+            var user = new User(username, Context.ConnectionId)
+            {
+                LoginIp = peer?.IsIPv4MappedToIPv6 == true ? peer.MapToIPv4().ToString() : peer?.ToString()
+            };
+            return _gwentServerService.Login(user, password, Context.ConnectionAborted);
+        }
         public Task<PremiumCollectionResult> GetPremiumCollection() => _gwentServerService.GetPremiumCollection(Context.ConnectionId);
         public Task<DailyQuestResult> GetDailyQuests() => _gwentServerService.GetDailyQuests(Context.ConnectionId);
         public Task<PremiumCollectionResult> CraftPremium(string cardId) => _gwentServerService.CraftPremium(Context.ConnectionId, cardId);

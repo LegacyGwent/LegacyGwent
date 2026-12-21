@@ -1,6 +1,23 @@
 # Operations
 
-Last verified: 2026-09-25
+Last verified: 2026-12-21
+
+## Game login and replacement audits
+
+- On each service's own Mongo instance, use `gwent_audit.logins` for game
+  sessions. Filter by exact `UserName` and UTC time, sorting by `AtUtc`
+  descending. The separate audit database stays out of game-data sync. The
+  TTL index expires events after 30 days. Keep raw IPs in operator-only tools.
+- `RepeatLogin` means valid credentials met an existing session. `Replaced`
+  confirms removal by that login, and `Login` confirms session admission.
+  Link these with the random audit SessionId and PreviousSessionId. A closed
+  session emits SessionEnded unless replaced. GameResumed records a successful
+  in-match restore. Requests for profile data never replace a game session.
+- SameConnection compares the actual SignalR connections. IP is the socket
+  peer, with IPv4-mapped addresses normalized. Shared or changed IPs alone
+  cannot establish identity. Mongo outages are retried off the game path.
+  Queue overflow or abrupt process loss can leave gaps. Verify both indexes
+  and event writes after deployment.
 
 ## Stable DIY
 

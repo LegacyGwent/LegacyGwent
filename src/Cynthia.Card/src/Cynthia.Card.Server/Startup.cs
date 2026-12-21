@@ -53,6 +53,9 @@ namespace Cynthia.Card.Server
             services.Remove(frameworkJsonProtocol);
             services.AddSingleton<IHubProtocol, AsciiSafeJsonHubProtocol>();
             services.AddSingleton<GwentServerService>();
+            services.AddSingleton<LoginAuditWriter>();
+            services.AddSingleton<ILoginAudit>(provider => provider.GetRequiredService<LoginAuditWriter>());
+            services.AddHostedService(provider => provider.GetRequiredService<LoginAuditWriter>());
             services.AddSingleton<GwentDatabaseService>();
             services.AddSingleton(InitialPowderOptions.Load());
             services.AddSingleton<InitialPowderGrantService>();
