@@ -1,6 +1,6 @@
 # Business rules
 
-Last verified: 2026-09-26
+Last verified: 2026-12-21
 
 ## DIY-AI release identity
 
@@ -99,6 +99,11 @@ Last verified: 2026-09-26
 
 ## AI matchmaking
 
+- The exact case-insensitive passwords `ais`, `ais#` and `ais#f` select a
+  uniform random versioned standard opponent. Keep these ahead of the
+  legacy prefix and forced-password branches. They count as AI matches
+  with no ranked MMR, GG receipt or human daily crown.
+
 - Match passwords map `ai` to Geralt/Ciri (`GeraltNovaAI`), `ai1` to Recruit
   Training (`SoldierTrainAI`), `ai2` to Avallac'h mill (`MillAI`), `ai3` to
   King Auberon, `ai4` to Iron Falcon, and `ai5` to Dragon Hunter. Keep the
@@ -145,25 +150,19 @@ Last verified: 2026-09-26
 - `ClientPlayer.OperactionList` and `Viewer.OperationList` are live SignalR
   transport buffers. Sending copies their contents to the client and clears the
   list; neither buffer is written to MongoDB.
-- The 2026-08-03 DIY-AI database had no collection named for replay, operation,
-  history, record, or process. Existing results cannot reconstruct a deterministic
-  replay; adding one requires a new versioned event log or periodic snapshots.
+- Only `ais` adds a separate private replay in `ais_matches`. No public
+  JSON or replay routes exist. The board uses projected summaries. Earlier
+  summary-only records cannot reconstruct turns.
 
 ## Spectator mode
 
-- Spectator support belongs to the DIY lineage, not specifically to DIY-AI. It
-  was introduced by `1f94022e3` in 2023, hidden by `c644e1e61` in 2024, and
-  re-enabled and expanded by `d24f8c8f` on 2026-01-31. Consequently the
-  2026-01-23 DIY 2.1.8 binary has no visible entry while later DIY and DIY-AI
-  builds do; current `diy` and `diy-ai` spectator code is equivalent.
-- The normal room list exposes every ready AI match, but exposes a ready
-  human-versus-human match only when its password contains `#w`. This is only a
-  discovery filter: `JoinViewList` rechecks login state, `Standby`, room ID and
-  readiness, but does not enforce `#w` as authorization.
-- A viewer is read-only in the intended client flow and receives the current
-  board plus live operations from Player 1's perspective, including both
-  players' complete hands. Treat it as experimental/debugging functionality,
-  not a privacy boundary or a tournament-safe public spectator system.
+- Spectators first appeared in DIY in `1f94022e3`, were hidden in `c644e1e61`,
+  and returned in `d24f8c8f` on 2026-01-31. DIY 2.1.8 predates the return.
+- AIS always suppresses room IDs and rejects spectators. Other ready AI
+  matches are discoverable. Human rooms appear only with `#w` but the server
+  checks login, standby, room ID and readiness without enforcing that suffix.
+- Legacy spectators receive both hands and live operations from seat one's
+  perspective. Limit use to debugging outside private or tournament play.
 
 ## DIY workshop review
 

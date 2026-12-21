@@ -9,39 +9,80 @@ namespace Cynthia.Card.Server
 {
     public class GwentMatchs
     {
-        public IList<GwentRoom> GwentRooms { get; set; } = new List<GwentRoom>();
+        // Readers (including the lobby) may enumerate while other tables finish.
+        // Preserve insertion order for password matchmaking and iterate immutable snapshots.
+        public sealed class RoomList : IReadOnlyCollection<GwentRoom>
+        {
+            private System.Collections.Immutable.ImmutableList<GwentRoom> _rooms =
+                System.Collections.Immutable.ImmutableList<GwentRoom>.Empty;
+            public int Count => System.Threading.Volatile.Read(ref _rooms).Count;
+            public void Add(GwentRoom room) =>
+                System.Collections.Immutable.ImmutableInterlocked.Update(ref _rooms, list => list.Add(room));
+            public void Remove(GwentRoom room) =>
+                System.Collections.Immutable.ImmutableInterlocked.Update(ref _rooms, list => list.Remove(room));
+            public void Clear() =>
+                System.Collections.Immutable.ImmutableInterlocked.Update(ref _rooms, list => list.Clear());
+            public IEnumerator<GwentRoom> GetEnumerator() => System.Threading.Volatile.Read(ref _rooms).GetEnumerator();
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+        public RoomList GwentRooms { get; } = new RoomList();
         private Func<IHubContext<GwentHub>> _hub;
         private GwentCardDataService _gwentCardTypeServic;
         private GwentServerService _gwentService;
-        public GwentMatchs(Func<IHubContext<GwentHub>> hub, GwentCardDataService gwentCardTypeService, GwentServerService gwentService)
+        private readonly AisPool _ais;
+        private readonly NeuralInferenceService _inference;
+        private readonly AisArchive _archive;
+        public GwentMatchs(Func<IHubContext<GwentHub>> hub, GwentCardDataService gwentCardTypeService, GwentServerService gwentService,
+            AisPool ais = null, NeuralInferenceService inference = null, AisArchive archive = null)
         {
             _hub = hub;
             _gwentCardTypeServic = gwentCardTypeService;
             _gwentService = gwentService;
+            _ais = ais;
+            _inference = inference;
+            _archive = archive;
         }
         public void StartGame(GwentRoom room, bool isSpecial = false, bool isCountMMR = false)
             => _ = StartGameCore(room, isSpecial, isCountMMR);
 
-        private async Task StartGameCore(GwentRoom room, bool isSpecial, bool isCountMMR)
+        private async Task StartGameCore(GwentRoom room, bool isSpecial, bool isCountMMR,
+            AisArchive.MatchReservation reservation = null)
         {
             try
             {
-                //通知玩家游戏开始
-                if (room.Player1 is ClientPlayer)
+                async Task NotifyMatched()
                 {
-                    await _hub().Clients.Client((room.Player1 as ClientPlayer).CurrentUser.ConnectionId).SendAsync("MatchResult", true);
+                    if (room.Player1 is ClientPlayer firstPlayer)
+                        await _hub().Clients.Client(firstPlayer.CurrentUser.ConnectionId).SendAsync("MatchResult", true);
+                    if (room.Player2 is ClientPlayer secondPlayer)
+                        await _hub().Clients.Client(secondPlayer.CurrentUser.ConnectionId).SendAsync("MatchResult", true);
                 }
-                if (room.Player2 is ClientPlayer)
-                {
-                    await _hub().Clients.Client((room.Player2 as ClientPlayer).CurrentUser.ConnectionId).SendAsync("MatchResult", true);
-                }
+                if (reservation == null) await NotifyMatched();
                 //初始化房间
                 var player1 = room.Player1;
                 var player2 = room.Player2;
                 var isAiMatch = player1 is AIPlayer || player2 is AIPlayer;
                 Action<GameResult> gameOver = result => _gwentService.InvokeGameOver(result, isAiMatch, isCountMMR);
                 GwentServerGame gwentGame;
-                if (player1 is ClientPlayer first && player2 is ClientPlayer second && first.CurrentUser.UserName != second.CurrentUser.UserName)
+                if (reservation != null && player1 is ClientPlayer human && player2 is NeuralAIPlayer bot)
+                {
+                    var id = Guid.NewGuid().ToString("N");
+                    var started = DateTime.UtcNow;
+                    var account = human.CurrentUser.UserName;
+                    var nickname = human.PlayerName;
+                    gwentGame = new GwentServerGame(human, bot, _gwentCardTypeServic, null, false, id);
+                    var deck = gwentGame.PlayerBaseDeck[0].ToDeckModel();
+                    var recorder = gwentGame.AisRecorder = new AisRecorder(gwentGame);
+                    gwentGame.GameResultEvent = result =>
+                    {
+                        result.Id = id;
+                        result.isRanked = false;
+                        var queued = _archive.Enqueue(reservation, id, started, bot.Identity, account, nickname, deck,
+                            result, recorder, gwentGame.RedCoin[0]);
+                        _gwentService.InvokeGameOver(result, isAiMatch, false, summaryQueued: queued);
+                    };
+                }
+                else if (player1 is ClientPlayer first && player2 is ClientPlayer second && first.CurrentUser.UserName != second.CurrentUser.UserName)
                 {
                     var firstUser = first.CurrentUser;
                     var secondUser = second.CurrentUser;
@@ -69,6 +110,9 @@ namespace Cynthia.Card.Server
                 {
                     gwentGame = new GwentServerGame(player1, player2, _gwentCardTypeServic, gameOver, isSpecial);
                 }
+                // Publish a fully initialized AIS settlement target before notifying the client.
+                room.CurrentGame = gwentGame;
+                if (reservation != null) GwentRooms.Add(room);
                 //开始游戏改变玩家状态
                 if (room.Player1 is ClientPlayer)
                 {
@@ -78,8 +122,12 @@ namespace Cynthia.Card.Server
                 {
                     (room.Player2 as ClientPlayer).CurrentUser.UserState = room.Player1 is AIPlayer ? UserState.PlayWithAI : UserState.Play;
                 }
-                //开启游戏
-                room.CurrentGame = gwentGame;
+                if (reservation != null)
+                {
+                    // Publish room and owner synchronously. No SignalR I/O in the admission lock.
+                    await Task.Yield();
+                    await NotifyMatched();
+                }
                 await gwentGame.Play();
             }
             catch (Exception e)
@@ -90,6 +138,7 @@ namespace Cynthia.Card.Server
             }
             finally
             {
+                reservation?.Dispose();
                 try { GameEnd(room); }
                 catch (Exception error) { NLog.LogManager.GetCurrentClassLogger().Error(error, "Room cleanup failed. Room={0}", room.RoomId); }
                 try { _gwentService.InovkeUserChanged(); }
@@ -98,7 +147,40 @@ namespace Cynthia.Card.Server
         }
 
         //以密码的方式进行匹配
-        public void PlayerJoin(ClientPlayer player, string password)
+        internal static bool IsAis(string password) =>
+            string.Equals(password, "ais", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(password, "ais#", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(password, "ais#f", StringComparison.OrdinalIgnoreCase);
+
+        internal bool AisAvailable => _ais != null && _archive != null && _inference?.IsReady() == true;
+
+        public bool PlayerJoin(ClientPlayer player, string password)
+        {
+            // Handle both forced suffixes before the legacy ai* wildcard can select a human.
+            if (IsAis(password))
+            {
+                if (!AisAvailable || !player.Deck.IsBasicDeck()) return false;
+                var reservation = _archive?.TryReserveMatch();
+                if (reservation == null) return false;
+                try
+                {
+                    var room = new GwentRoom(player, password);
+                    room.AddPlayer(new NeuralAIPlayer(_ais.Draw(), _inference));
+                    _ = StartGameCore(room, false, false, reservation);
+                    return true;
+                }
+                catch
+                {
+                    reservation.Dispose();
+                    player.CurrentUser.UserState = UserState.Standby;
+                    throw;
+                }
+            }
+            JoinLegacyRoom(player, password);
+            return true;
+        }
+
+        private void JoinLegacyRoom(ClientPlayer player, string password)
         {
             //判断是否是特殊密码
             if (password.ToLower().EndsWith("#f") || password.ToLower().EndsWith("#"))

@@ -47,7 +47,7 @@ namespace Cynthia.Card.Server
         {
             if (_decisionPending)
                 throw new InvalidOperationException("A collector table already has a pending decision.");
-            if (FoldHeadlessChoice(kind, options.Length)) return 0;
+            if (_collectorChoose != null && FoldHeadlessChoice(kind, options.Length)) return 0;
 
             var decision = new Decision
             {
@@ -63,6 +63,12 @@ namespace Cynthia.Card.Server
                 PlaceInfo = placeInfo,
                 MulliganPool = mulliganPool?.Select(c => c.Status.CardId).ToArray() ?? Array.Empty<string>()
             };
+            if (_collectorChoose == null)
+            {
+                var ai = (NeuralAIPlayer)Players[seat];
+                return ai.Inference.Choose(decision, () => PublicEncoder.Encode(
+                    PublicEncoder.View(this, decision, _aisOpponent), CurrentRoundCount, decision));
+            }
             _decisionPending = true;
             try
             {

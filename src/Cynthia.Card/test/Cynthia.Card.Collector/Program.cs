@@ -30,6 +30,11 @@ if (args is ["validate" or "validate-pool", var file])
     return;
 }
 #if !ARENA_HOLDOUT
+if (args is ["ais-stress", var stressFolder, var matchesToPlay, var concurrency])
+{
+    await AisStress.Run(stressFolder, int.Parse(matchesToPlay), int.Parse(concurrency));
+    return;
+}
 if (args is ["generate", var output, var count, var shuffleSeed])
 {
     var generated = CoverageDecks.Generate(int.Parse(count), int.Parse(shuffleSeed)).Select(deck =>

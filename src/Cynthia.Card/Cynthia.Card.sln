@@ -25,6 +25,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cynthia.Card.Headless", "te
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cynthia.Card.Collector", "test\Cynthia.Card.Collector\Cynthia.Card.Collector.csproj", "{A19DE944-E09E-482F-9B18-42D76C290E21}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AisLoopbackAcceptance", "test\AisLoopbackAcceptance\AisLoopbackAcceptance.csproj", "{84824159-1A26-4611-B9C3-29CB950F4243}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -143,6 +145,18 @@ Global
 		{A19DE944-E09E-482F-9B18-42D76C290E21}.Release|x64.Build.0 = Release|Any CPU
 		{A19DE944-E09E-482F-9B18-42D76C290E21}.Release|x86.ActiveCfg = Release|Any CPU
 		{A19DE944-E09E-482F-9B18-42D76C290E21}.Release|x86.Build.0 = Release|Any CPU
+		{84824159-1A26-4611-B9C3-29CB950F4243}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{84824159-1A26-4611-B9C3-29CB950F4243}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{84824159-1A26-4611-B9C3-29CB950F4243}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{84824159-1A26-4611-B9C3-29CB950F4243}.Debug|x64.Build.0 = Debug|Any CPU
+		{84824159-1A26-4611-B9C3-29CB950F4243}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{84824159-1A26-4611-B9C3-29CB950F4243}.Debug|x86.Build.0 = Debug|Any CPU
+		{84824159-1A26-4611-B9C3-29CB950F4243}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{84824159-1A26-4611-B9C3-29CB950F4243}.Release|Any CPU.Build.0 = Release|Any CPU
+		{84824159-1A26-4611-B9C3-29CB950F4243}.Release|x64.ActiveCfg = Release|Any CPU
+		{84824159-1A26-4611-B9C3-29CB950F4243}.Release|x64.Build.0 = Release|Any CPU
+		{84824159-1A26-4611-B9C3-29CB950F4243}.Release|x86.ActiveCfg = Release|Any CPU
+		{84824159-1A26-4611-B9C3-29CB950F4243}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -157,6 +171,7 @@ Global
 		{4DFCEFF4-9FD8-4149-BA0A-D2EF89A76B89} = {CFD92A76-60E7-42ED-AFD3-24DEF827A512}
 		{F481026D-BAB2-4F3D-9F2A-B42D6E89A75F} = {CFD92A76-60E7-42ED-AFD3-24DEF827A512}
 		{A19DE944-E09E-482F-9B18-42D76C290E21} = {CFD92A76-60E7-42ED-AFD3-24DEF827A512}
+		{84824159-1A26-4611-B9C3-29CB950F4243} = {CFD92A76-60E7-42ED-AFD3-24DEF827A512}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {C978CF8C-B138-433B-80FA-A94F16ED119B}

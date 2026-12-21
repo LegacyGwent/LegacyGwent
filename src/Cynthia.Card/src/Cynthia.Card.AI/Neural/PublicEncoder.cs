@@ -52,7 +52,7 @@ namespace Cynthia.Card.AI.Neural
         };
 
         // Snapshot is consumed synchronously on the game thread. Only numeric tensors cross threads.
-        public static ClientGameData View(IObservationGame game, Decision d)
+        public static ClientGameData View(IObservationGame game, Decision d, ClientGameData beforeMulligan = null)
         {
             int me = d.Seat, them = game.AnotherPlayer(me);
             IList<CardStatus> Visible(IList<GameCard> cards, bool hiddenHand = false, bool hiddenStay = false, bool enemyRow = false)
@@ -69,13 +69,13 @@ namespace Cynthia.Card.AI.Neural
             int Score(IList<CardStatus> row) => row.Where(c => !c.IsCardBack && !c.Conceal)
                 .Sum(c => c.Strength + c.HealthStatus);
             var state = new ClientGameData {
-                MyHandCard = Visible(game.PlayersHandCard[me]), EnemyHandCard = Visible(game.PlayersHandCard[them], true),
+                MyHandCard = Visible(game.PlayersHandCard[me]), EnemyHandCard = beforeMulligan?.EnemyHandCard ?? Visible(game.PlayersHandCard[them], true),
                 MyLeader = Visible(game.PlayersLeader[me]), EnemyLeader = Visible(game.PlayersLeader[them]),
                 MyCemetery = Visible(game.PlayersCemetery[me]), EnemyCemetery = Visible(game.PlayersCemetery[them]),
                 MyStay = Visible(game.PlayersStay[me]), EnemyStay = Visible(game.PlayersStay[them], false, true),
                 MyDeck = game.PlayersDeck[me].Select(c => c.Status).Concat(d.MulliganPool.Select(id => new CardStatus(id)))
                     .OrderBy(c => c.CardId, StringComparer.Ordinal).ToList(),
-                EnemyDeckCount = game.PlayersDeck[them].Count,
+                EnemyDeckCount = beforeMulligan?.EnemyDeckCount ?? game.PlayersDeck[them].Count,
                 MyWinCount = game.PlayersWinCount[me], EnemyWinCount = game.PlayersWinCount[them],
                 IsMyPlayerPass = game.IsPlayersPass[me], IsEnemyPlayerPass = game.IsPlayersPass[them],
                 IsMyLeader = game.IsPlayersLeader[me], IsEnemyLeader = game.IsPlayersLeader[them],

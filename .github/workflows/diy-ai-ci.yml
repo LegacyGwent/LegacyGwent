@@ -140,6 +140,9 @@ jobs:
             src/Cynthia.Card/src/Cynthia.Card.Server/Cynthia.Card.Server.csproj
           test -x publish-smoke/Cynthia.Card.Server
           test -f publish-smoke/Cynthia.Card.Server.dll
+          test -s publish-smoke/Neural/model.onnx
+          test -s publish-smoke/Neural/ai-deck-pool.json
+          test -s publish-smoke/libonnxruntime.so
 
       - name: Build server runtime image
         run: docker build --target runtime --tag legacygwent-diy-ai:${GITHUB_SHA} src/Cynthia.Card
@@ -188,6 +191,12 @@ jobs:
             docker logs "$server_name"
             exit 1
           fi
+
+          ais_page="$(curl --fail --silent --show-error "http://127.0.0.1:$host_port/ais")"
+          grep --fixed-strings --quiet 'data-ai-id="v1-sk-01"' <<<"$ais_page"
+          grep --fixed-strings --quiet 'data-ai-id="v1-ng-20"' <<<"$ais_page"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            "http://127.0.0.1:$host_port/api/ais/v1/matches/unknown/replay?download=true")" = 404
 
           english_page="$(curl --fail --silent --show-error \
             --header 'Accept-Language: en-US,en;q=0.9' \
