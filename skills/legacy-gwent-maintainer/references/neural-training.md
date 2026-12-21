@@ -16,13 +16,31 @@ $training = 'src/Cynthia.Card/training'
 $collector = 'src/Cynthia.Card/test/Cynthia.Card.Collector'
 dotnet run --project $collector -c Release --no-build -- validate "$training/ai-deck-pool.json"
 python "$training/test_policy.py"
+python "$training/test_sync.py"
+python "$training/test_standard_evaluation.py"
 python "$training/test_wire.py"
 python "$training/runner.py" probe --out work/probe --games 4096 --tables 768 --batch 256
-python "$training/runner.py" train --out work/v1 --games 220 --tables 220 --waves 100 --batch 128 --seed 20261221
-python "$training/runner.py" eval --out work/blind --checkpoint work/v1/candidate.pt
-python "$training/evaluate.py" work/blind
-python "$training/test_rules.py" work/blind/blind-build/bin/Cynthia.Card.Collector/release/Cynthia.Card.Collector.dll
+# $v100 is the original Stage 1 candidate.pt pinned by fair.json.
+python "$training/runner.py" train --out work/sync --waves 240 --games 1000 --tables 768 --batch 256 --seed 59100001 --checkpoint $v100 --checkpoint-dir work/checkpoints
+python "$training/audit_training.py" work/sync --checkpoint-dir work/checkpoints
+python "$training/validate_v2.py" --train work/sync --checkpoints work/checkpoints --reference $v100 --out work/suite --replay
+python "$training/test_rules.py" work/suite/boss/blind-build/bin/Cynthia.Card.Collector/release/Cynthia.Card.Collector.dll
 ```
+
+Use a fresh, private checkpoint directory per run. The runner atomically
+replaces rolling.pt every ten waves and saves the first completed wave that
+crosses 50k, 100k, 200k or the endpoint. Read latest.txt for the newest file.
+For a planned pause use the original total schedule with --stop-at WAVE.
+Resume with a new output directory and the checkpoint, for example
+```
+python "$training/runner.py" train --out work/continued --resume work/checkpoints/rolling.pt
+```
+The file supplies seed, wave size, schedule, FP32 master weights and AdamW
+moments, BF16 actor, RNG states, archive and PFSP rates. Keep the original
+schedule when resuming mid-run. A completed checkpoint accepts a larger total
+--waves as an explicit extension. Use --checkpoint for a weight-only start.
+Verify resumed segments with --prior-updates set to the saved Adam clock.
+Concurrent table scheduling can change stochastic training trajectories.
 
 ## Ownership and invariants
 
@@ -45,14 +63,31 @@ python "$training/test_rules.py" work/blind/blind-build/bin/Cynthia.Card.Collect
   leader, faction, multiplicity, ruleset, names and distinct deck lists at load.
   Changes to card vocabulary, field meaning or action semantics require a schema
   review and compatible checkpoint. Preserve training and holdout separation.
-- One frozen actor per wave. Historical seats use one PFSP snapshot sampled per
-  wave and contribute no learner rows. Compute terminal-only GAE per game and
-  seat before subsampling. The learner overlaps the next collection wave.
-  Never accept a rollout older than three versions. Inspect skipped updates,
-  pre-clip norms, actual optimizer minibatches and KL stops in metrics.jsonl.
-  A wave number counts collection cycles, including fully skipped updates.
-  Per-wave GPU load includes any overlapping previous optimizer work.
-- Evaluation builds the same six native strategies into isolated artifacts
+- **Symptom** A high first-minibatch KL could skip an entire wave.
+  **Cause** The next wave used a stale actor while Adam updated the previous
+  one. A sample cap also discarded part of the available learner data.
+  **Fix** Only collect after the barrier publishes the updated actor. Use all
+  learner rows, with 70% current self-play and 30% against one historical PFSP
+  snapshot per wave. Exclude frozen seats from GAE. Compute per game and seat
+  with terminal BO3 reward only, gamma 1 and lambda 0.98. Use 2,048-row
+  minibatches with size-weighted gradient accumulation, retaining the tail.
+  Check KL after the full epoch. A row-weighted mean above 0.02 in epoch one
+  skips epoch two. This measures KL while updating, with no hard final bound.
+  **Prevention** Validate versions, seat coverage, finite values, epoch counts
+  and the actual optimizer clock. The actor graph has stable weight addresses.
+  Load new weights in place. Copy outputs before reusing a graph's shared pool.
+  Larger observations fall back to dynamic execution without truncation.
+  **Verification** Run test_sync.py and audit_training.py. Report wall time
+  including collection, updating and checkpointing. Device utilization includes
+  other applications. Separate learner rows from total model decisions.
+- Standard evaluations use the ordered 30 by 30 deck matrix with both opening
+  orders. Lock random, public greedy and v100 comparison seeds independently.
+  Use fair.json to pin the reference hash and reserve all fixture ranges.
+  Count both the fraction of BO3s with extra R2 plays after an opponent pass
+  while ahead and the conditional fraction among eligible decisions. Report
+  hand gap at the first recorded turn, excluding leaders. When measuring R3
+  retention, separate matches that ended in two rounds.
+- Optional PvE evaluation builds the same six native strategies into isolated artifacts
   using `SeededRules.targets`. Only this build binds the no-argument shuffle to
   a dedicated synchronous rule-seat RNG. The normal AI assembly stays unchanged.
   The rule fixture checks two schedules outside the holdout. Record fallback
@@ -73,9 +108,10 @@ python "$training/test_rules.py" work/blind/blind-build/bin/Cynthia.Card.Collect
   spent. Seed 170210254 exposed an empty mandatory Thaler menu after milling.
   The offline path consumes its use without drawing as for other draw spies.
   The live edge cases remain separate. See HeadlessFastModeTests.
-- Record shortfalls separately from native AI fallbacks. The six baseline
+- Record shortfalls separately from native AI fallbacks. The six PvE
   opponents use their existing special PvE decks. Never put those decks into
   the standard training pool or interpret the result as a ranked PvP rate.
 - Keep candidate weights offline. A completed run alone does not qualify for
-  promotion to the next stage. Neither the runner nor the collector deploys
-  any checkpoint or starts a game service.
+  promotion to the next stage. PvE win rate has no acceptance threshold.
+  Neither the runner nor the collector deploys any checkpoint or starts
+  a game service.

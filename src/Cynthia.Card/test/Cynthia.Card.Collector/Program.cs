@@ -35,17 +35,22 @@ int waves = int.Parse(args[3]), games = int.Parse(args[4]), tables = int.Parse(a
     batch = int.Parse(args[6]), wait = int.Parse(args[7]), seed = int.Parse(args[8]);
 if (batch is < 128 or > 256 || wait is < 1 or > 2 || waves < 1 || games < 1 || tables < 1)
     throw new ArgumentException("Invalid collection configuration.");
-if (mode is not ("probe" or "train" or "eval")) throw new ArgumentException(mode);
-bool eval = mode == "eval";
-if (eval && (waves != 1 || games % 360 != 0)) throw new ArgumentException("Incomplete blind set.");
+if (mode is not ("probe" or "train" or "eval" or "random" or "greedy" or "versus")) throw new ArgumentException(mode);
+bool boss = mode == "eval";
+bool fair = mode is "random" or "greedy" or "versus";
+bool eval = boss || fair;
+if (fair && (waves != 1 || games != 2 * 30 * 30)) throw new ArgumentException("Incomplete standard fixture.");
+if (boss && (waves != 1 || games % 360 != 0)) throw new ArgumentException("Incomplete blind set.");
 var decks = mode == "probe" ? null : StandardPool.Read(Path.Combine(directory, "pool.json")).Decks;
 var service = new GwentCardDataService();
 using var pipe = new BatchPipe(name, batch, wait);
-for (int wave = 0; wave < waves; ++wave)
+int startWave = mode == "train" ? int.Parse(File.ReadAllText(Path.Combine(directory, "version.txt"))) : 0;
+for (int wave = startWave; wave < waves; ++wave)
 {
     int next = -1;
     // Version belongs to the actual frozen actor, independent of the collection wave.
     var version = mode == "train" ? int.Parse(File.ReadAllText(Path.Combine(directory, "version.txt"))) : 0;
+    if (mode == "train" && version != wave) throw new InvalidDataException("Unpublished actor version.");
     var rng = new Random(unchecked(seed * 397 ^ wave));
     int[] opponents = Enumerable.Range(0, games).Select(i => mode == "train" && i < games * 3 / 10 ? i % 2 : -1).ToArray();
     rng.Shuffle(opponents);
@@ -62,9 +67,10 @@ for (int wave = 0; wave < waves; ++wave)
             int gameId = checked(wave * games + id);
             int matchSeed = checked(seed + (eval ? id / 2 : gameId));
             int step = 0, local = 0;
-            var a = decks == null ? GwentDeck.CreateBasicDeck(0) : decks[eval ? id / 12 % 30 : deckIds[2 * id]].Create();
-            var b = decks == null ? GwentDeck.CreateBasicDeck(0) : decks[deckIds[2 * id + 1]].Create();
-            var rule = eval ? new RuleSeat(id / 2 % 6, matchSeed) : null;
+            var a = decks == null ? GwentDeck.CreateBasicDeck(0) : decks[fair ? id / 60 : boss ? id / 12 % 30 : deckIds[2 * id]].Create();
+            var b = decks == null ? GwentDeck.CreateBasicDeck(0) : decks[fair ? id / 2 % 30 : deckIds[2 * id + 1]].Create();
+            var rule = boss ? new RuleSeat(id / 2 % 6, matchSeed) : null;
+            var baseline = mode is "random" or "greedy" ? new StandardBaseline(mode, unchecked(matchSeed ^ 0x31415926)) : null;
             var trace = eval ? new List<object>() : null;
             var firstMover = eval ? (int?)(id % 2) : null;
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
@@ -84,10 +90,15 @@ for (int wave = 0; wave < waves; ++wave)
                     ++local;
                     index = Array.FindIndex(d.Options, o => d.Menu.SelectList[o.Index].Name == "1");
                 }
+                else if (baseline != null && d.Seat == 1)
+                {
+                    ++local;
+                    index = baseline.Choose(view, d);
+                }
                 else
                 {
                     var obs = PublicEncoder.Encode(view, game!.CurrentRoundCount, d);
-                    int policy = d.Seat == opponents[id] ? 1 : 0;
+                    int policy = d.Seat == opponents[id] || (mode == "versus" && d.Seat == 1) ? 1 : 0;
                     var reply = await pipe.Infer(obs, table, gameId, ++step, d.Seat, policy, version);
                     index = obs.ToOption(reply.Action);
                 }
@@ -103,7 +114,8 @@ for (int wave = 0; wave < waves; ++wave)
                         card = card == null || (d.Seat == 1 && card.IsConcealCard) ? null : card.CardId,
                         my = view.MyPoint, enemy = view.EnemyPoint, passed = view.IsEnemyPlayerPass,
                         hand = view.MyHandCard.Count, other = view.EnemyHandCard.Count,
-                        leader = hasLeader, otherLeader = view.IsEnemyLeader
+                        leader = hasLeader, otherLeader = view.IsEnemyLeader,
+                        ongoing = view.MyRowStatus.Concat(view.EnemyRowStatus).Any(status => (int)status != 0)
                     });
                 }
                 return index;
@@ -124,7 +136,7 @@ for (int wave = 0; wave < waves; ++wave)
                 step + local + game.HeadlessForced != game.HeadlessSteps ||
                 (firstMover.HasValue && firstMover != game.RedCoin[0]))
                 throw new InvalidDataException($"Unsettled BO3 {wave}/{id}.");
-            matches[id] = new { id = gameId, table, seed = matchSeed, first = game.RedCoin[0], rounds = result.ValidCount,
+            matches[id] = new { mode, id = gameId, table, seed = matchSeed, first = game.RedCoin[0], rounds = result.ValidCount,
                 deck = a.Name, opponent = rule?.Name ?? b.Name, frozen = opponents[id],
                 score0 = game.RedCoin[0] == 0 ? result.RedScore : result.BlueScore,
                 score1 = game.RedCoin[0] == 1 ? result.RedScore : result.BlueScore,

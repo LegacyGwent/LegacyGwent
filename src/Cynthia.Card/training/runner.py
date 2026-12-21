@@ -118,24 +118,33 @@ def stable_greedy(model, meta, entities, actions):
     return result
 
 
-def process_batch(buf, header, model, learner, greedy):
+def process_batch(buf, header, model, learner, greedy, rival):
     _, _, slot, _, n, e, a, wave = header
     meta, x, y, reply = arrays(buf, slot, n, e, a)
-    if not (meta[:, 5] == wave).all() or np.any((meta[:, 4] < 0) | (meta[:, 4] > int(learner is not None))):
+    if not (meta[:, 5] == wave).all() or np.any((meta[:, 4] < 0) | (meta[:, 4] > int(learner is not None or rival is not None))):
         raise ValueError("Unexpected model or version")
     tx = torch.from_numpy(x).to("cuda", non_blocking=True)
     ty = torch.from_numpy(y).to("cuda", non_blocking=True)
     frozen = np.flatnonzero(meta[:, 4])
-    if greedy:
+    if greedy and rival is not None:
+        sampled = np.empty((n, 3), dtype=np.float32)
+        for net, ids in ((model, np.flatnonzero(meta[:, 4] == 0)), (rival, frozen)):
+            if len(ids):
+                subset = torch.as_tensor(ids, device="cuda")
+                sampled[ids] = stable_greedy(net, meta[ids], tx.index_select(0, subset),
+                                             ty.index_select(0, subset)).cpu().numpy()
+    elif greedy:
         sampled = stable_greedy(model, meta, tx, ty).cpu().numpy()
     elif len(frozen) and learner.opponent != learner.version:
         sampled = torch.empty(n, 3, device="cuda")
-        for net, ids in ((model, np.flatnonzero(meta[:, 4] == 0)), (learner.archive[learner.opponent], frozen)):
+        for historical, ids in ((False, np.flatnonzero(meta[:, 4] == 0)), (True, frozen)):
             if len(ids):
                 subset = torch.as_tensor(ids, device="cuda")
-                pred = predict(net, tx.index_select(0, subset), ty.index_select(0, subset))
+                pred = learner.predict(historical, tx.index_select(0, subset), ty.index_select(0, subset))
                 sampled.index_copy_(0, subset, pred)
         sampled = sampled.cpu().numpy()
+    elif learner is not None:
+        sampled = learner.predict(False, tx, ty).cpu().numpy()
     else:
         sampled = predict(model, tx, ty, greedy).cpu().numpy()
     if learner is not None:
@@ -146,9 +155,9 @@ def process_batch(buf, header, model, learner, greedy):
     reply[:, 9] = 0
 
 
-def service(args, pipe, buf, model, monitor, learner):
+def service(args, pipe, buf, model, monitor, learner, rival):
     seq = 0
-    for wave in range(args.waves):
+    for wave in range(args.start_wave, args.stop_at):
         start = time.perf_counter()
         batches = []
         while True:
@@ -165,7 +174,7 @@ def service(args, pipe, buf, model, monitor, learner):
             seq += 1
             if order != seq:
                 raise ValueError("Out-of-order batch")
-            process_batch(buf, header, model, learner, args.mode == "eval")
+            process_batch(buf, header, model, learner, args.mode not in ("probe", "train"), rival)
             batches.append(n)
             if pipe.write(msg) != len(msg):
                 raise IOError("Incomplete batch echo")
@@ -178,13 +187,20 @@ def service(args, pipe, buf, model, monitor, learner):
                       seconds=data["seconds"], dps=round(sum(batches) / data["seconds"], 1),
                       forced=sum(m["forced"] for m in matches), **monitor.stats(start))
         if learner is not None:
+            if any(m["mode"] != "train" or m["seed"] != args.seed + wave*n + i
+                   or m["id"] != wave*n + i or m["fallbacks"] is not None for i, m in enumerate(matches)):
+                raise ValueError("Unexpected training fixture")
+            if sum(m["frozen"] != -1 for m in matches) != n * 3 // 10:
+                raise ValueError("Unexpected PFSP share")
+            record["rounds3"] = sum(m["rounds"] == 3 for m in matches)
             learner.submit(record, matches)
-            if wave == args.waves - 1:
-                learner.complete()
+            record.update(collect_gpu=record["gpu_avg"], **monitor.stats(start))
+            record["wall_s"] = time.perf_counter() - start
+            record["wall_dps"] = round(sum(batches)/record["wall_s"], 1)
+            record["peak_mib"] = round(torch.cuda.max_memory_allocated()/2**20)
+            record["shortfalls"] = sum(len(m["shortfalls"]) for m in matches)
         if pipe.write(msg) != len(msg):
             raise IOError("Incomplete barrier echo")
-        if learner is not None:
-            continue
         with (args.out / "metrics.jsonl").open("a", encoding="utf-8") as f:
             print(json.dumps(record, allow_nan=False), file=f)
         print(json.dumps(record, allow_nan=False), flush=True)
@@ -192,28 +208,59 @@ def service(args, pipe, buf, model, monitor, learner):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["probe", "train", "eval"])
-    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("mode", choices=["probe", "train", "eval", "versus", "random", "greedy"])
+    parser.add_argument("--checkpoint", type=Path, help="Initial actor weights (fresh optimizer)")
+    parser.add_argument("--resume", type=Path, help="Restore complete training state")
+    parser.add_argument("--rival", type=Path, help="Second actor for the standard paired test")
+    parser.add_argument("--checkpoint-dir", type=Path)
+    parser.add_argument("--legacy-boss", action="store_true", help="Replay the old PvE reference seeds")
+    parser.add_argument("--stop-at", type=int, help="Pause after this absolute wave, for resumption")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--waves", type=int, default=1)
+    parser.add_argument("--waves", type=int)
     parser.add_argument("--games", type=int)
-    parser.add_argument("--tables", type=int, default=512)
-    parser.add_argument("--batch", type=int, default=192)
+    parser.add_argument("--tables", type=int, default=768)
+    parser.add_argument("--batch", type=int, default=256)
     parser.add_argument("--wait-ms", type=int, default=2)
-    parser.add_argument("--seed", type=int, default=413007)
+    parser.add_argument("--seed", type=int)
     args = parser.parse_args()
-    if args.games is None:
-        args.games = 220 if args.mode == "train" else 768
+    if args.resume and (args.mode != "train" or args.checkpoint):
+        parser.error("--resume is only for training and cannot be combined with --checkpoint")
+    if args.resume:
+        checkpoint = torch.load(args.resume, map_location="cpu", weights_only=True)
+        if "optimizer" not in checkpoint:
+            parser.error("No optimizer in this file. Use --checkpoint for a new run.")
+    for name, default in (("games", 1000 if args.mode == "train" else 768), ("waves", 1), ("seed", 413007)):
+        if getattr(args, name) is None:
+            setattr(args, name, checkpoint[name] if args.resume else default)
     blind = json.loads(Path(__file__).with_name("blind.json").read_text("utf-8"))
-    if args.mode == "train" and (args.seed < blind["seed"] + blind["games"] // 2
-                                 and args.seed + args.waves * args.games > blind["seed"]):
-        parser.error("Training seed range overlaps the reserved blind set")
+    fair = json.loads(Path(__file__).with_name("fair.json").read_text("utf-8"))
+    holdout = [(s, blind["games"]//2) for s in (blind["seed"], fair["boss_seed"])]
+    holdout.extend((s, fair["games"]//2) for s in fair["seed"].values())
+    if args.legacy_boss and args.mode != "eval":
+        parser.error("PvE seeds are reserved for the optional evaluation only")
+    if args.mode == "train" and any(args.seed < s + n and args.seed + args.waves*args.games > s
+                                    for s, n in holdout):
+        parser.error("Training seed range overlaps a reserved blind set")
+    if (args.resume or args.stop_at or args.checkpoint_dir) and args.mode != "train":
+        parser.error("Training options used outside train")
+    if args.mode in fair["seed"]:
+        args.waves, args.games, args.seed = 1, fair["games"], fair["seed"][args.mode]
+        if not args.checkpoint:
+            parser.error("Standard evaluation requires a checkpoint")
+    if (args.mode == "versus") != bool(args.rival):
+        parser.error("--rival is required only for versus")
     if args.mode == "eval":
-        args.waves, args.games, args.seed = 1, blind["games"], blind["seed"]
+        args.waves, args.games = 1, blind["games"]
+        args.seed = blind["seed"] if args.legacy_boss else fair["boss_seed"]
         if args.checkpoint is None:
             parser.error("Blind evaluation requires a checkpoint")
-    if args.mode == "train" and not 128 <= args.games <= 256:
-        parser.error("Use 128-256 complete BO3s per training wave")
+    if args.mode == "train" and not 768 <= args.games <= 1024:
+        parser.error("Use 768-1024 complete BO3s per training wave")
+    args.start_wave = 0
+    if args.stop_at is None:
+        args.stop_at = args.waves
+    if not 0 < args.stop_at <= args.waves:
+        parser.error("Invalid stop wave")
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=False)
     dll = DLL
@@ -237,36 +284,57 @@ def main():
         signature["pool"] = hashlib.sha256(payload).hexdigest()
     torch.manual_seed(args.seed)
     model = EntityNet(len(catalog["ids"]) + 1).cuda().eval()
-    if args.checkpoint:
-        checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
+    if args.checkpoint or args.resume:
+        if not args.resume:
+            checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
         if checkpoint["signature"] != signature:
             raise ValueError("Card map, feature schema or fixed pool mismatch")
         model.load_state_dict(checkpoint["state"])
         print(f"Loaded step {checkpoint['step']}", flush=True)
-    learner = None
-    if args.mode == "eval":
+    learner = rival = None
+    if args.mode not in ("train", "probe"):
         model.bfloat16()
-    if args.mode == "train":
-        from ppo import Learner
-        learner = Learner(model, args, signature)
-    info = dict(gpu=torch.cuda.get_device_name(0), cuda=torch.version.cuda, torch=torch.__version__,
+        if args.rival:
+            old = torch.load(args.rival, map_location="cpu", weights_only=True)
+            if old["signature"] != signature:
+                raise ValueError("Rival schema mismatch")
+            rival = EntityNet(len(catalog["ids"]) + 1).cuda().eval().bfloat16()
+            rival.load_state_dict(old["state"])
+    weights = {}
+    for label, path in (("checkpoint", args.checkpoint or args.resume), ("rival", args.rival)):
+        if path is not None:
+            with path.open("rb") as f:
+                weights[label] = hashlib.file_digest(f, "sha256").hexdigest()
+    if args.rival and (weights["rival"] != fair["reference_sha256"] or old["step"] != 100):
+        raise ValueError("Generation fixture requires the pinned Stage 1 v100 rival")
+    info = dict(sha256=weights, gpu=torch.cuda.get_device_name(0), cuda=torch.version.cuda, torch=torch.__version__,
                 parameters=sum(p.numel() for p in model.parameters()), card_map=catalog["version"],
                 config=vars(args))
-    (args.out / "config.json").write_text(json.dumps(info, default=str, indent=2), "utf-8")
-    print(info, flush=True)
     x = torch.ones((args.batch, 56, 64), device="cuda")
     y = torch.ones((args.batch, 12, 8), device="cuda")
     for _ in range(10):
         predict(model, x, y)
     torch.cuda.synchronize()
+    if args.mode == "train":
+        from ppo import Learner
+        args.checkpoint_dir = (args.checkpoint_dir or args.out / "checkpoints").resolve()
+        args.checkpoint_dir.mkdir(parents=True, exist_ok=True)
+        learner = Learner(model, args, signature, checkpoint if args.resume else None)
+        args.start_wave = learner.step
+        if args.start_wave >= args.stop_at:
+            parser.error("No waves to run after the checkpoint")
+        if args.checkpoint or args.resume:
+            del checkpoint
+    (args.out / "config.json").write_text(json.dumps(info, default=str, indent=2), "utf-8")
+    print(info, flush=True)
     name = "gwent-" + uuid.uuid4().hex
     monitor = GpuMonitor()
     started = time.perf_counter()
     child = subprocess.Popen(["dotnet", dll, args.mode, name, args.out, *map(str, (
-        args.waves, args.games, args.tables, args.batch, args.wait_ms, args.seed))])
+        args.stop_at, args.games, args.tables, args.batch, args.wait_ms, args.seed))])
     try:
         with connect(name, child) as pipe, mmap.mmap(-1, 2 * SLOT, tagname=name) as buf:
-            service(args, pipe, buf, model, monitor, learner)
+            service(args, pipe, buf, model, monitor, learner, rival)
         if child.wait(timeout=30):
             raise RuntimeError(f"Collector failed with {child.returncode}")
     except (EOFError, BrokenPipeError):
@@ -281,16 +349,16 @@ def main():
             child.terminate()
             child.wait()
         monitor.close()
-        if learner is not None:
-            learner.close()
     elapsed = time.perf_counter() - started
     records = [json.loads(s) for s in (args.out / "metrics.jsonl").read_text("utf-8").splitlines()]
-    if len(records) != args.waves:
+    if len(records) != args.stop_at - args.start_wave:
         raise ValueError("Incomplete run")
     decisions = sum(r["decisions"] for r in records)
-    totals = dict(seconds=elapsed, games=args.games*args.waves, decisions=decisions,
+    totals = dict(seconds=elapsed, games=args.games*len(records), decisions=decisions,
                   rows=sum(r.get("rows", 0) for r in records), dps=decisions/elapsed,
                   peak_allocated_mib=torch.cuda.max_memory_allocated()/2**20, **monitor.stats(started))
+    (args.out / "gpu.json").write_text(json.dumps([(round(t-started, 3), v) for t,v in monitor.samples
+                                                     if t >= started]), "utf-8")
     (args.out / "totals.json").write_text(json.dumps(totals, indent=2), "utf-8")
     print(totals)
 

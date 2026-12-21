@@ -59,6 +59,11 @@ def behavior(matches):
 
 def evaluate(directory):
     fixture = json.loads(Path(__file__).with_name("blind.json").read_text("utf-8"))
+    config = json.loads((directory / "config.json").read_text("utf-8"))["config"]
+    if config["mode"] != "eval":
+        raise ValueError("Expected the optional PvE fixture")
+    if not config.get("legacy_boss", True):
+        fixture["seed"] = json.loads(Path(__file__).with_name("fair.json").read_text("utf-8"))["boss_seed"]
     matches = json.loads((directory / "wave.json").read_text("utf-8"))["matches"]
     decks = json.loads((directory / "pool.json").read_text("utf-8"))["decks"]
     if len(matches) != fixture["games"]:
@@ -78,6 +83,7 @@ def evaluate(directory):
                     second=rate([m for m in group if m["first"] == 1]))
 
     summary = {key: split([m for m in matches if m["opponent"] == key]) for key in fixture["opponents"]}
+    summary["seed"] = fixture["seed"]
     summary["ai1-5"] = split([m for m in matches if m["opponent"].startswith("ai")])
     summary["all"] = split(matches)
     summary["fallbacks"] = dict(collections.Counter(s for m in matches for s in m["reasons"]))

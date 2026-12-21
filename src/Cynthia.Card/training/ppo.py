@@ -1,9 +1,6 @@
 """Terminal-only, seat-relative PPO. Frozen opponents are never part of GAE."""
-from collections import deque
-from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-import json
-import math
+from inference import ActorGraphs
 import random
 import time
 
@@ -12,10 +9,8 @@ import torch
 from torch.nn import functional as F
 
 LAMBDA = .98
-TARGET_KL = .018
-MINIBATCH = 1024
-MAX_BATCH = 16384
-MAX_LAG = 3
+TARGET_KL = .02
+MINIBATCH = 2048
 
 
 def advantages(meta, value, matches):
@@ -43,9 +38,14 @@ def advantages(meta, value, matches):
     return adv
 
 
-def pad_stack(tensors):
-    width = max(t.shape[1] for t in tensors)
-    return torch.cat([F.pad(t, (0, 0, 0, width-t.shape[1])) for t in tensors])
+def pad_stack(tensors, width):
+    """At most one padded copy. Preserve full precision for card IDs and pointer indices."""
+    result = tensors[0].new_zeros((sum(map(len, tensors)), width, tensors[0].shape[-1]))
+    offset = 0
+    for tensor in tensors:
+        result[offset:offset + len(tensor), :tensor.shape[1]].copy_(tensor)
+        offset += len(tensor)
+    return result
 
 
 class Rollout:
@@ -54,12 +54,11 @@ class Rollout:
         self.parts = []
 
     def add(self, meta, entities, actions, sampled):
-        # Both model inputs were copied to CUDA before the response. Keep private tensors
-        # and copies of IDs and predictions, never references to a reusable mapped slot.
         self.parts.append((meta.copy(), entities, actions, sampled))
 
     def finish(self, matches):
         ids, entities, actions, sampled = zip(*self.parts)
+        self.parts.clear()
         meta = np.concatenate(ids)
         if not (meta[:, 5] == self.version).all():
             raise ValueError("Mixed actor versions")
@@ -68,11 +67,11 @@ class Rollout:
         sample = np.concatenate(sampled)[keep]
         adv = advantages(train_ids, sample[:, 2], matches)
         target = sample[:, 2] + adv
-        index = torch.as_tensor(np.flatnonzero(keep), device="cuda")
-        x = pad_stack(entities).index_select(0, index)
-        y = pad_stack(actions).index_select(0, index)
+        # Keep the original indices. Do not make a second multi-GB copy of all training rows.
+        x = pad_stack(entities, (int(meta[:, 6].max()) + 7) // 8 * 8)
+        y = pad_stack(actions, int(meta[:, 7].max()))
         data = torch.as_tensor(np.column_stack((sample, adv, target)), device="cuda")
-        return x, y, data
+        return x, y, data, np.flatnonzero(keep), train_ids[:, 6:8].copy()
 
 
 def check_finite(model, optimizer):
@@ -84,129 +83,177 @@ def check_finite(model, optimizer):
             raise FloatingPointError("Non-finite parameter or Adam state")
 
 
-def update(model, optimizer, batch, step, waves):
+def minibatches(lengths, rng):
+    """Randomized length buckets reduce attention padding. Each row appears exactly once."""
+    order = np.argsort(lengths[:, 0] + rng.uniform(-4., 4., len(lengths)))
+    parts = list(np.split(order, np.arange(MINIBATCH, len(order), MINIBATCH)))
+    if len(parts) > 1 and len(parts[-1]) < MINIBATCH // 4:
+        parts[-2:] = np.array_split(np.concatenate(parts[-2:]), 2)
+    rng.shuffle(parts)
+    for idx in parts:
+        rng.shuffle(idx)
+        e, a = lengths[idx].max(axis=0).tolist()
+        yield idx, (e + 7) // 8 * 8, a
+
+
+def update(model, optimizer, batch, step, waves, rng):
     start = time.perf_counter()
-    x, y, data = batch
+    x, y, data, keep, lengths = batch
     n = len(data)
-    if n < 8192:
-        raise ValueError(f"Only {n} learner rows, increase games per wave")
-    if n > MAX_BATCH:
-        # Subsample uniformly only AFTER whole-game GAE, never trim a trajectory before its terminal.
-        take = torch.randperm(n, device="cuda")[:MAX_BATCH]
-        x, y, data = (v.index_select(0, take) for v in (x, y, data))
+    if n < 8192 or len(keep) != n or len(lengths) != n:
+        raise ValueError("Invalid number of learner rows")
     action, old_lp, _, adv, target = data.unbind(1)
     adv = (adv - adv.mean()) / (adv.std(unbiased=False) + 1e-8)
     progress = step / max(1, waves-1)
     anneal = max(0., (progress - .6) / .4)
-    lr = (2.5e-4 - 1.5e-4 * anneal) * min(1., (step + 1) / 6)
+    lr = (2.e-4 - 1.e-4 * anneal) * min(1., (step + 1) / 6)
     ent_coef = .015 - .01 * progress
     for group in optimizer.param_groups:
         group["lr"] = lr
-    stats, stop_kl = [], None
-    for _ in range(2):
-        for idx in torch.randperm(len(data), device="cuda").split(MINIBATCH):
-            if len(idx) < MINIBATCH // 4:
-                continue
-            a = y.index_select(0, idx)
-            with torch.autocast("cuda", torch.bfloat16):
-                lp, value = model(x.index_select(0, idx), a)
-            log_ratio = lp.gather(1, action[idx, None].long()).squeeze(1) - old_lp[idx]
-            ratio = log_ratio.exp()
-            kl = (ratio - 1 - log_ratio).mean()
-            entropy = -(lp.exp() * lp.masked_fill(~a[:, :, 1].bool(), 0.)).sum(1).mean()
-            value_mse = F.mse_loss(value, target[idx])
-            policy = -torch.minimum(ratio * adv[idx], ratio.clamp(.8, 1.2) * adv[idx]).mean()
-            loss = policy + .5 * value_mse - ent_coef * entropy
-            k, loss_value = torch.stack([kl, loss]).detach().tolist()
-            if not (math.isfinite(k) and math.isfinite(loss_value)):
-                raise FloatingPointError("Non-finite loss or KL, aborting update")
-            if k > TARGET_KL:
-                stop_kl = k
-                break
+    epochs = []
+    first_kl = None
+    widths = []
+    for epoch in range(2):
+        stats = []
+        processed = 0
+        for ids, e, a in minibatches(lengths, rng):
+            widths.append(e)
             optimizer.zero_grad(set_to_none=True)
-            loss.backward()
+            sums = []
+            # Accumulate a single Adam gradient for the whole minibatch, including its short tail.
+            chunk = 1024 if e <= 72 else 768
+            for offset in range(0, len(ids), chunk):
+                piece = ids[offset:offset + chunk]
+                idx = torch.as_tensor(piece, device="cuda")
+                src = torch.as_tensor(keep[piece], device="cuda")
+                inputs, choices = x[src, :e], y[src, :a]
+                # FP32 master and Adam moments, BF16 compute including residuals and norms.
+                # Differentiable casts propagate the gradients to the master parameters.
+                weights = {k: p.bfloat16() for k, p in model.named_parameters()}
+                lp, value = torch.func.functional_call(model, weights, (inputs, choices))
+                log_ratio = lp.gather(1, action[idx, None].long()).squeeze(1) - old_lp[idx]
+                ratio = log_ratio.exp()
+                kl = (ratio - 1 - log_ratio).mean()
+                entropy = -(lp.exp() * lp.masked_fill(~choices[:, :, 1].bool(), 0.)).sum(1).mean()
+                value_mse = F.mse_loss(value, target[idx])
+                policy = -torch.minimum(ratio * adv[idx], ratio.clamp(.8, 1.2) * adv[idx]).mean()
+                loss = policy + .5 * value_mse - ent_coef * entropy
+                (loss * (len(piece) / len(ids))).backward()
+                sums.append(torch.stack([kl.detach(), entropy.detach(), value_mse.detach(), loss.detach()]) * len(piece))
+            totals = torch.stack(sums).sum(0)
+            if not torch.isfinite(totals).all().item():
+                raise FloatingPointError("Non-finite loss or KL, aborting update")
+            if first_kl is None:
+                first_kl = totals[0].item() / len(ids)
             norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1., error_if_nonfinite=True)
             optimizer.step()
-            stats.append(torch.stack([kl.detach(), entropy.detach(), value_mse.detach(), norm.detach()]))
-        if stop_kl is not None:
+            stats.append(torch.cat([totals[:3], (norm.detach() * len(ids)).view(1)]))
+            processed += len(ids)
+        if processed != n:
+            raise RuntimeError("Incomplete PPO epoch")
+        check_finite(model, optimizer)
+        metrics = (torch.stack(stats).sum(0) / processed).tolist()
+        epochs.append(dict(zip(("kl", "entropy", "value_mse", "grad_norm"), metrics),
+                           rows=processed, minibatches=len(stats)))
+        # The next epoch alone can be skipped. Weight the final short minibatch by its size.
+        if metrics[0] > TARGET_KL:
             break
-    check_finite(model, optimizer)
-    metrics = torch.stack(stats).mean(0).tolist() if stats else [None] * 4
-    return dict(step=step+1, rows=len(data), available=n, lr=lr, ent_coef=ent_coef,
-                kl=metrics[0], entropy=metrics[1], value_mse=metrics[2], grad_norm=metrics[3],
-                kl_stop=stop_kl, minibatches=len(stats), update_s=time.perf_counter()-start)
+    mean = {k: sum(v[k] for v in epochs) / len(epochs) for k in ("kl", "entropy", "value_mse", "grad_norm")}
+    return dict(step=step+1, avg_entities=np.mean(widths).item(), max_entities=max(widths), rows=n, available=n, optimized_rows=len(epochs)*n, lr=lr, ent_coef=ent_coef,
+                **mean, first_kl=first_kl, epochs=epochs, kl_stop=epochs[0]["kl"] if len(epochs) == 1 else None,
+                minibatches=sum(v["minibatches"] for v in epochs), update_s=time.perf_counter()-start)
 
 
 class Learner:
-    """Depth-limited FIFO with a single optimizer owner. One wave overlaps the next rollout."""
-    def __init__(self, actor, args, signature):
+    """The pipe barrier holds every table until the new policy is fully published."""
+    def __init__(self, actor, args, signature, resume=None):
         self.actor, self.args, self.signature = actor, args, signature
         self.model = deepcopy(actor).train()
-        # Actor copies are immutable within a wave. Cast weights only at publication.
         self.actor.bfloat16()
-        self.opt = torch.optim.AdamW(self.model.parameters(), lr=2.5e-4, eps=1e-5, fused=True)
-        self.worker = ThreadPoolExecutor(max_workers=1)
-        self.fifo = deque(maxlen=MAX_LAG + 1)
-        self.pending = None
+        self.opt = torch.optim.AdamW(self.model.parameters(), lr=2e-4, eps=1e-5, fused=True)
         self.rng = random.Random(args.seed)
-        self.step = self.version = 0
+        self.permutation = np.random.default_rng(args.seed)
+        self.step = 0
         self.archive = {0: deepcopy(actor).requires_grad_(False)}
         self.rates = {0: .5}
-        self.opponent = 0
-        self.dropped = 0
+        if resume is not None:
+            if (resume["signature"] != signature or resume["seed"] != args.seed or
+                    resume["games"] != args.games or (resume["waves"] != args.waves and
+                    not (resume["step"] == resume["waves"] < args.waves))):
+                raise ValueError("Restore the original schedule. Extend --waves only at a completed checkpoint.")
+            self.step = resume["step"]
+            if self.step >= args.waves:
+                raise ValueError("Training schedule is already complete")
+            self.model.load_state_dict(resume["master"])
+            self.opt.load_state_dict(resume["optimizer"])
+            self.archive = {}
+            for version, state in resume["archive"].items():
+                snap = deepcopy(actor).requires_grad_(False)
+                snap.load_state_dict(state)
+                self.archive[version] = snap
+            self.rates = resume["rates"]
+            self.rng.setstate(resume["pfsp_rng"])
+            self.permutation.bit_generator.state = resume["permutation_rng"]
+            torch.set_rng_state(resume["cpu_rng"])
+            torch.cuda.set_rng_state(resume["cuda_rng"])
+        check_finite(self.model, self.opt)
+        self.frozen = deepcopy(actor).requires_grad_(False)
+        self.predict = ActorGraphs(self.actor, self.frozen)
         self.prepare()
 
     def prepare(self):
+        self.version = self.step
         self.rollout = Rollout(self.version)
         self.opponent = self.rng.choices(list(self.archive),
             weights=[.03 + (1-self.rates[v])**2 for v in self.archive])[0]
+        self.frozen.load_state_dict(self.archive[self.opponent].state_dict())
         (self.args.out / "version.txt").write_text(str(self.version), "ascii")
 
-    def complete(self):
-        if self.pending is None:
-            return
-        future, record = self.pending
-        record.update(future.result())
-        self.pending = None
-        self.step += 1
-        self.version = self.step
-        self.actor.load_state_dict(self.model.state_dict())
-        if self.step % 10 == 0:
-            self.archive[self.step] = deepcopy(self.actor).requires_grad_(False)
-            self.rates[self.step] = .5
-            if len(self.archive) > 16:
-                del self.archive[list(self.archive)[1]]
-        if self.step % 20 == 0 or self.step == self.args.waves:
-            tmp = self.args.out / "model.tmp"
-            torch.save(dict(state=self.actor.state_dict(), step=self.step, signature=self.signature), tmp)
-            tmp.replace(self.args.out / "candidate.pt")
-        line = json.dumps(record, allow_nan=False)
-        with (self.args.out / "metrics.jsonl").open("a", encoding="utf-8") as f:
-            print(line, file=f)
-        print(line, flush=True)
+    def save(self, milestone):
+        root = self.args.checkpoint_dir
+        tmp = root / "checkpoint.tmp"
+        torch.save(dict(state=self.actor.state_dict(), master=self.model.state_dict(),
+                        optimizer=self.opt.state_dict(), step=self.step, signature=self.signature,
+                        games=self.args.games, seed=self.args.seed, waves=self.args.waves,
+                        archive={k: net.state_dict() for k, net in self.archive.items()}, rates=self.rates,
+                        pfsp_rng=self.rng.getstate(), permutation_rng=self.permutation.bit_generator.state,
+                        cpu_rng=torch.get_rng_state(), cuda_rng=torch.cuda.get_rng_state()), tmp)
+        if milestone:
+            path = root / f"games-{self.step*self.args.games:06d}.pt"
+        else:
+            path = root / "rolling.pt"
+        tmp.replace(path)
+        latest = root / "latest.tmp"
+        latest.write_text(path.name, "ascii")
+        latest.replace(root / "latest.txt")
+        return path.name
 
     def submit(self, record, matches):
+        if self.step != record["wave"] or self.version != self.step or self.rollout.version != self.step:
+            raise ValueError("Off-policy wave")
         pfsp = [(1 + m["result0"] * (1 if m["frozen"] == 1 else -1)) / 2
                 for m in matches if m["frozen"] != -1]
         win = sum(pfsp) / len(pfsp)
         self.rates[self.opponent] = .75*self.rates[self.opponent] + .25*win
-        record.update(actor=self.version, opponent=self.opponent, pfsp_score=win, historical_games=len(pfsp))
-        if len(self.fifo) == self.fifo.maxlen:
-            self.fifo.popleft()
-            self.dropped += 1
-        self.fifo.append((self.rollout.version, self.rollout.finish(matches), record))
-        self.complete()
-        while self.fifo:
-            version, batch, metrics = self.fifo.popleft()
-            if version < self.step - MAX_LAG:
-                self.dropped += 1
-                continue
-            metrics.update(lag=self.step-version, dropped=self.dropped)
-            torch.cuda.synchronize()
-            task = self.worker.submit(update, self.model, self.opt, batch, self.step, self.args.waves)
-            self.pending = task, metrics
-            break
+        record.update(actor=self.version, opponent=self.opponent, pfsp_score=win,
+                      historical_games=len(pfsp), lag=0, dropped=0)
+        data = self.rollout.finish(matches)
+        # Windows charges CUDA allocations against system commit. Release slot and
+        # packing temporaries before allocating the learner's first activation slab.
+        torch.cuda.empty_cache()
+        record.update(update(self.model, self.opt, data, self.step, self.args.waves, self.permutation))
+        del data
+        torch.cuda.empty_cache()
+        self.step += 1
+        self.actor.load_state_dict(self.model.state_dict())
+        if self.step % 10 == 0:
+            self.archive[self.step] = deepcopy(self.actor).requires_grad_(False)
+            self.rates[self.step] = .5
+            if len(self.archive) > 12:
+                old = list(self.archive)[1]
+                del self.archive[old], self.rates[old]
+        end = self.step * self.args.games
+        milestone = self.step == self.args.waves or any(end-self.args.games < t <= end for t in (50000, 100000, 200000))
+        if milestone or self.step % 10 == 0 or self.step == self.args.stop_at:
+            record["checkpoint"] = self.save(milestone)
         self.prepare()
-
-    def close(self):
-        self.worker.shutdown(wait=True, cancel_futures=True)
