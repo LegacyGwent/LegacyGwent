@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import uuid
 
-from runner import HEADER, SLOT, DLL, arrays, connect, receive
+from runner import HEADER, SLOT, collector_dll, arrays, connect, receive
 
 
 class WireTests(unittest.TestCase):
@@ -13,7 +13,7 @@ class WireTests(unittest.TestCase):
         for error in ["seq", "version", "table", "game", "step", "seat", "policy", "actor", "action", "nan"]:
             with self.subTest(error=error), tempfile.TemporaryDirectory() as directory:
                 name = "wire-test-" + uuid.uuid4().hex
-                with subprocess.Popen(["dotnet", DLL, "probe", name, directory, "1", "4", "4",
+                with subprocess.Popen(["dotnet", collector_dll(), "probe", name, directory, "1", "4", "4",
                                        "128", "1", "913"], stderr=subprocess.PIPE) as child:
                     try:
                         with connect(name, child) as pipe, mmap.mmap(-1, 2*SLOT, tagname=name) as buf:

@@ -9,7 +9,7 @@ internal sealed class GeneralizationWave
     private readonly bool[] _pressure;
     private readonly bool[] _random;
 
-    internal GeneralizationWave(Prototype[] prototypes, int n, int seed, Random rng)
+    internal GeneralizationWave(Prototype[] prototypes, int n, int seed, Random rng, bool joint = false)
     {
         if (n % 8 != 0) throw new ArgumentException("Whole, seat-balanced cohorts required.");
         _seats = new DeckModel[2 * n];
@@ -18,26 +18,32 @@ internal sealed class GeneralizationWave
         _pressure = new bool[n];
         var order = Enumerable.Range(0, n).ToArray();
         rng.Shuffle(order);
-        for (int j = n/2; j < n; ++j)
+        if (joint && n != 1000) throw new ArgumentException("Expected 1000 joint games.");
+        int normal = joint ? n*65/100 : n/2;
+        int pressureStart = normal + n/4;
+        for (int j = normal; j < n; ++j)
         {
             _excluded[order[j]] = j % 2;
-            _pressure[order[j]] = j >= n*3/4;
+            _pressure[order[j]] = j >= pressureStart;
         }
-        // Balance 50:50 separately among learner and excluded seats within each cohort.
+        // Balance random coverage separately among learner and excluded seats within each cohort.
         foreach (var group in Enumerable.Range(0, 2*n).GroupBy(i =>
                      (_excluded[i/2] < 0 ? 0 : _pressure[i/2] ? 2 : 1, _excluded[i/2] == i%2)))
         {
             int[] slots = group.ToArray();
             rng.Shuffle(slots);
-            for (int j = 0; j < slots.Length/2; ++j) _random[slots[j]] = true;
+            for (int j = 0; j < slots.Length/(joint ? 5 : 2); ++j) _random[slots[j]] = true;
         }
-        var generated = CoverageDecks.Generate(n, seed);
-        var fixedIds = Enumerable.Range(0, n).Select(i => i % prototypes.Length).ToArray();
+        int fresh = joint ? 2*n/5 : n;
+        var generated = CoverageDecks.Generate(fresh, seed);
+        var prototypeOrder = Enumerable.Range(0, prototypes.Length).ToArray();
+        if (joint) rng.Shuffle(prototypeOrder);
+        var fixedIds = Enumerable.Range(0, 2*n-fresh).Select(i => prototypeOrder[i % prototypes.Length]).ToArray();
         rng.Shuffle(fixedIds);
         int a = 0, b = 0;
         for (int i = 0; i < _seats.Length; ++i)
             _seats[i] = _random[i] ? generated[a++] : prototypes[fixedIds[b++]].Create();
-        if (a != n || b != n) throw new InvalidDataException("Unbalanced deck assignment.");
+        if (a != fresh || b != 2*n-fresh) throw new InvalidDataException("Unbalanced deck assignment.");
     }
 
     internal DeckModel Deck(int table, int seat) => _seats[2*table + seat];

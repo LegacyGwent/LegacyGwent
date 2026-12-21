@@ -35,6 +35,7 @@ Read this file first, then load only the rows relevant to the task.
 | Complex card effects, headless matches, deterministic scenarios | [testing.md](testing.md) | Isolated in-process gameplay tests and fixture |
 | Offline BO3 stress, HeadlessFastMode, parallel seeds | [headless-benchmark.md](headless-benchmark.md) | Benchmark CLI, timing boundaries, failure replay and pending-card isolation |
 | Public tensors, EntityNet, IPC, PFSP or blind BO3 validation | [neural-training.md](neural-training.md) | Offline standard-only collection, safety checks and evaluation |
+| Multi-generation QD, joint training, BT qualification and frozen A/B/C exams | [quality-diversity.md](quality-diversity.md) | Offline evolution, selection, audits and recovery |
 | Card-batch publication, preflight, repeated CI | [release-preflight.md](release-preflight.md) | First-push gates and release-loop prevention |
 | Card-pool reset, retirement, deck-code compatibility | [card-pool-migrations.md](card-pool-migrations.md) | Immutable map ordering, classification, data migration |
 | Windows setup, local server, MongoDB, Unity | [development.md](development.md) | Reproducible local workflows |

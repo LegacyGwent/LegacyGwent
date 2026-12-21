@@ -100,7 +100,7 @@ python src/Cynthia.Card/training/arena_exam.py --out D:\LegacyGwent\artifacts\nn
 
 The CLI pins the Stage 1-v2 checkpoint, read-only snapshot and two native
 policies, then builds a separate evaluation executable under the output path.
-The executable accepts only the prescribed mirror and cross fixtures. Ordinary
+The binary accepts only sealed mirror, cross, field and construction fixtures. Ordinary
 builds have no arena source dependency. Keep this input out of training,
 imitation, policy selection, construction and mutation seeds. Never build
 inside the live arena tree. Archive the manifest, results, audit logs and

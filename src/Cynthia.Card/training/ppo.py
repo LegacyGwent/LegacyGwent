@@ -105,7 +105,7 @@ def minibatches(lengths, rng):
         yield idx, (e + 7) // 8 * 8, a
 
 
-def update(model, optimizer, batch, step, waves, rng, *, microbatch=1024, amp=False, audit=False):
+def update(model, optimizer, batch, step, waves, rng, *, microbatch=1024, amp=False, audit=False, joint=False):
     start = time.perf_counter()
     x, y, data, keep, lengths = batch
     n = len(data)
@@ -117,6 +117,10 @@ def update(model, optimizer, batch, step, waves, rng, *, microbatch=1024, amp=Fa
     anneal = max(0., (progress - .6) / .4)
     lr = (2.e-4 - 1.e-4 * anneal) * min(1., (step + 1) / 6)
     ent_coef = .015 - .01 * progress
+    if joint:
+        # Continue a mature policy across all three blocks with a single annealing schedule.
+        lr = (1.1e-4 - 6.e-5*progress)*min(1., (step+1)/4)
+        ent_coef = .007 - .004*progress
     for group in optimizer.param_groups:
         group["lr"] = lr
     card_updates = torch.zeros(model.card.num_embeddings, dtype=torch.int32, device="cuda") if audit else None
@@ -182,9 +186,11 @@ def update(model, optimizer, batch, step, waves, rng, *, microbatch=1024, amp=Fa
 
 class Learner:
     """The pipe barrier holds every table until the new policy is fully published."""
-    def __init__(self, actor, args, signature, resume=None):
+    def __init__(self, actor, args, signature, resume=None, *, anchor=None):
         self.actor, self.args, self.signature = actor, args, signature
         self.generalize = getattr(args, "generalize", False)
+        self.joint = bool(getattr(args, "joint_pool", None))
+        self.pools = {}
         self.host = getattr(args, "host_rollout", False)
         self.amp = getattr(args, "amp", False)
         self.model = deepcopy(actor).train()
@@ -195,7 +201,16 @@ class Learner:
         self.step = 0
         self.archive = {0: deepcopy(actor).requires_grad_(False)}
         self.rates = {0: .5}
+        if self.joint and resume is None:
+            if anchor is None:
+                raise ValueError("Missing PFSP reference")
+            self.archive[-1] = deepcopy(actor).requires_grad_(False)
+            self.archive[-1].load_state_dict(anchor)
+            self.rates[-1] = .5
         if resume is not None:
+            self.pools = dict(resume.get("pools", {}))
+            if self.joint != bool(self.pools):
+                raise ValueError("Wrong training stage")
             if resume.get("generalize", False) != self.generalize or resume.get("amp", False) != self.amp:
                 raise ValueError("Cannot change training distribution or precision on resume")
             if (resume["signature"] != signature or resume["seed"] != args.seed or
@@ -217,6 +232,12 @@ class Learner:
             self.permutation.bit_generator.state = resume["permutation_rng"]
             torch.set_rng_state(resume["cpu_rng"])
             torch.cuda.set_rng_state(resume["cuda_rng"])
+        if self.joint:
+            stage = 1+self.step//120
+            if self.pools.setdefault(stage, args.elite_digest) != args.elite_digest:
+                raise ValueError("A training block must use the same elite pool on resume")
+            if set(self.pools) != set(range(1, stage+1)) or not {-1,0}.issubset(self.archive):
+                raise ValueError("Incomplete Stage 2 archive")
         check_finite(self.model, self.opt)
         self.frozen = deepcopy(actor).requires_grad_(False)
         self.predict = ActorGraphs(self.actor, self.frozen)
@@ -226,7 +247,8 @@ class Learner:
         self.version = self.step
         self.rollout = Rollout(self.version)
         self.opponent = self.rng.choices(list(self.archive),
-            weights=[.03 + (1-self.rates[v])**2 for v in self.archive])[0]
+            weights=[(.03 + (1-self.rates[v])**2)*(3 if self.joint and v<=0 else 1)
+                     for v in self.archive])[0]
         self.frozen.load_state_dict(self.archive[self.opponent].state_dict())
         (self.args.out / "version.txt").write_text(str(self.version), "ascii")
 
@@ -235,7 +257,7 @@ class Learner:
         tmp = root / "checkpoint.tmp"
         torch.save(dict(state=self.actor.state_dict(), master=self.model.state_dict(),
                         optimizer=self.opt.state_dict(), step=self.step, signature=self.signature,
-                        generalize=self.generalize, amp=self.amp, games=self.args.games, seed=self.args.seed, waves=self.args.waves,
+                        generalize=self.generalize, pools=self.pools, amp=self.amp, games=self.args.games, seed=self.args.seed, waves=self.args.waves,
                         archive={k: net.state_dict() for k, net in self.archive.items()}, rates=self.rates,
                         pfsp_rng=self.rng.getstate(), permutation_rng=self.permutation.bit_generator.state,
                         cpu_rng=torch.get_rng_state(), cuda_rng=torch.cuda.get_rng_state()), tmp)
@@ -262,7 +284,7 @@ class Learner:
         # Windows charges CUDA allocations against system commit. Release slot and
         # packing temporaries before allocating the learner's first activation slab.
         torch.cuda.empty_cache()
-        options = dict(microbatch=self.args.microbatch, audit=self.generalize)
+        options = dict(microbatch=self.args.microbatch, audit=self.generalize, joint=self.joint)
         if self.args.compare_amp:
             # Paired updates start from identical masters, Adam moments, rows and permutations.
             other, opt = deepcopy((self.model, self.opt))
@@ -283,10 +305,10 @@ class Learner:
             self.archive[self.step] = deepcopy(self.actor).requires_grad_(False)
             self.rates[self.step] = .5
             if len(self.archive) > 12:
-                old = list(self.archive)[1]
+                old = min(v for v in self.archive if v > 0)
                 del self.archive[old], self.rates[old]
         end = self.step * self.args.games
-        targets = (120000,) if self.generalize else (50000, 100000, 200000)
+        targets = (120000,240000) if self.joint else (120000,) if self.generalize else (50000, 100000, 200000)
         milestone = self.step == self.args.waves or any(end-self.args.games < t <= end for t in targets)
         if milestone or self.step % 10 == 0 or self.step == self.args.stop_at:
             record["checkpoint"] = self.save(milestone)

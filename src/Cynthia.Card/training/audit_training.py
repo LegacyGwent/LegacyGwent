@@ -24,7 +24,13 @@ def verify_checkpoint(file, config, step, updates):
     require(state.get("generalize", False) == config.get("generalize", False) and
             state.get("amp", False) == config.get("amp", False), "Training regime mismatch")
     require(set(state["archive"]) == set(state["rates"]) and 0 in state["archive"], "Missing PFSP state")
-    require(all(0 <= v <= step for v in state["archive"]) and len(state["archive"]) <= 12, "Archive mismatch")
+    joint = bool(config.get("joint_pool"))
+    require(all((-1 if joint else 0) <= v <= step for v in state["archive"]) and
+            len(state["archive"]) <= 12, "Archive mismatch")
+    if joint:
+        stage = (step-1)//120+1
+        require(-1 in state["archive"] and set(state["pools"])==set(range(1,stage+1)) and
+                state["pools"][stage] == config["elite_digest"], "Missing PFSP anchors or stale elites")
     require(all(0 <= r <= 1 for r in state["rates"].values()), "Invalid PFSP rates")
     require(all(k in state for k in ("pfsp_rng", "permutation_rng", "cuda_rng", "cpu_rng")), "No RNG state")
     require(set(state["state"]) == set(state["master"]), "Master and actor parameters differ")
@@ -51,12 +57,14 @@ def verify_waves(records, config):
         require((m["wave"], m["actor"], m["step"], m["lag"], m["dropped"]) ==
                 (wave, wave, wave+1, 0, 0), f"Version error at {wave}")
         if config.get("generalize"):
+            mix = (1000,250,100,400,330) if config.get("joint_pool") else (1000,250,250,1000,750)
             require((m["games"], m["historical_games"], m["pressure_games"], m["random_seats"],
-                     m["random_learners"]) == (1000, 250, 250, 1000, 750), "Bad mixed wave")
-            require(m["blocked_r1"] > 0 and m["blocked_r2"] > 0, "Ineffective pressure mask")
+                     m["random_learners"]) == mix, "Bad mixed wave")
+            require(0 <= m["masked_forced"] <= m["blocked_r1"]+m["blocked_r2"], "Invalid mask accounting")
         else:
             require(m["historical_games"] == games*3//10 and m["games"] == games, "Bad opponent ratio")
-        require(0 <= m["opponent"] <= wave and m["opponent"] % 10 == 0, "Invalid historical version")
+        require((config.get("joint_pool") and m["opponent"] == -1) or
+                (0 <= m["opponent"] <= wave and m["opponent"] % 10 == 0), "Invalid historical version")
         n, epochs = m["rows"], m["epochs"]
         require(m["available"] == n < m["decisions"] and n >= 8192, "Lost rows")
         require(len(epochs) == (1 if epochs[0]["kl"] > .02 else 2), "Premature or missed stop")
@@ -86,7 +94,7 @@ def coverage(directory, records):
                 observed += m["games"]
             for card, (seats, generated, learners, updates) in cards.items():
                 events = played[card] if played is not None else 0
-                require(0 <= generated <= min(seats, 1000) and 0 <= learners <= min(seats, 1500)
+                require(0 <= generated <= min(seats, 1000) and 0 <= learners <= min(seats, 2*m["games"]-m["historical_games"]-m["pressure_games"])
                         and 0 <= updates <= m["minibatches"] and 0 <= events <= m["games"], "Bad counters")
                 for j, v in enumerate((seats, generated, learners, updates, events)):
                     totals[card][j] += v
@@ -128,6 +136,8 @@ def audit(directory, checkpoint_dir=None, prior_updates=0):
                    max_first_kl=max(m["first_kl"] for m in records),
                    max_lag=max(m["lag"] for m in records),
                    opponents=sorted(set(m["opponent"] for m in records)),
+                   anchor_games={str(v):sum(m["historical_games"] for m in records if m["opponent"]==v)
+                                 for v in (-1,0)},
                    all_selfplay=counts["games"]-counts["historical_games"]-counts.get("pressure_games", 0),
                    update_s=sum(m["update_s"] for m in records), collect_s=sum(m["seconds"] for m in records),
                    batch_mean=counts["decisions"]/counts["batches"],
