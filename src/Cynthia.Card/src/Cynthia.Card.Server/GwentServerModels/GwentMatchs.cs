@@ -146,26 +146,58 @@ namespace Cynthia.Card.Server
             }
         }
 
-        //以密码的方式进行匹配
-        internal static bool IsAis(string password) =>
-            string.Equals(password, "ais", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(password, "ais#", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(password, "ais#f", StringComparison.OrdinalIgnoreCase);
+        internal sealed record AisChallenge(string Faction, int Rank)
+        {
+            internal bool IsRandom => Faction == null;
+            internal AisDeck Find(AisPool pool) =>
+                pool?.Decks.FirstOrDefault(d => d.Faction == Faction && d.Rank == Rank);
+        }
+
+        // Match the longer codes before "aiss", which also starts "aisst" and "aissk".
+        private static readonly (string Prefix, string Faction)[] AisPrefixes = {
+            ("aismo", "Monsters"), ("aisng", "Nilfgaard"), ("aisnr", "NorthernRealms"),
+            ("aisst", "ScoiaTael"), ("aissk", "Skellige"),
+            ("aisg", "Monsters"), ("aisd", "Nilfgaard"), ("aisb", "NorthernRealms"),
+            ("aiss", "ScoiaTael"), ("aisq", "Skellige")
+        };
+
+        internal static AisChallenge ParseAis(string password)
+        {
+            var code = password.AsSpan();
+            if (!code.StartsWith("ais", StringComparison.OrdinalIgnoreCase)) return null;
+            if (code.EndsWith("#f", StringComparison.OrdinalIgnoreCase)) code = code[..^2];
+            else if (code[^1] == '#') code = code[..^1];
+            if (code.Length == 3) return new AisChallenge(null, 0);
+            foreach (var (prefix, faction) in AisPrefixes)
+            {
+                if (!code.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                var digits = code[prefix.Length..];
+                // Rank zero reserves malformed challenges without entering a legacy room.
+                return new AisChallenge(faction, digits.IndexOfAnyExceptInRange('0', '9') < 0 &&
+                    int.TryParse(digits, out int rank) ? rank : 0);
+            }
+            return null;
+        }
+
+        internal static bool IsAis(string password) => ParseAis(password) != null;
 
         internal bool AisAvailable => _ais != null && _archive != null && _inference?.IsReady() == true;
 
         public bool PlayerJoin(ClientPlayer player, string password)
         {
             // Handle both forced suffixes before the legacy ai* wildcard can select a human.
-            if (IsAis(password))
+            var challenge = ParseAis(password);
+            if (challenge != null)
             {
+                var opponent = challenge.IsRandom ? null : challenge.Find(_ais);
+                if (!challenge.IsRandom && opponent == null) return false;
                 if (!AisAvailable || !player.Deck.IsBasicDeck()) return false;
                 var reservation = _archive?.TryReserveMatch();
                 if (reservation == null) return false;
                 try
                 {
                     var room = new GwentRoom(player, password);
-                    room.AddPlayer(new NeuralAIPlayer(_archive.DrawOpponent(), _inference));
+                    room.AddPlayer(new NeuralAIPlayer(opponent ?? _archive.DrawOpponent(), _inference));
                     _ = StartGameCore(room, false, false, reservation);
                     return true;
                 }

@@ -23,8 +23,49 @@ namespace Cynthia.Card.Server.Tests
         [InlineData("ld", false)]
         [InlineData("", false)]
         [InlineData(null, false)]
-        public void NeuralPasswordIsReservedExactly(string password, bool expected) =>
+        public void NeuralPasswordIsReservedExactly(string password, bool expected)
+        {
             Assert.Equal(expected, GwentMatchs.IsAis(password));
+            if (expected) Assert.True(GwentMatchs.ParseAis(password).IsRandom);
+        }
+
+        [Fact]
+        public void NeuralPasswordSelectsExactActiveRankForBothAliases()
+        {
+            var pool = new AisPool();
+            foreach (var (code, alias) in new[] { ("mo", "g"), ("ng", "d"), ("nr", "b"), ("st", "s"), ("sk", "q") })
+            {
+                var group = pool.Decks.Where(d => d.AiId.StartsWith($"{pool.PoolVersion}-{code}-", StringComparison.Ordinal)).ToArray();
+                Assert.NotEmpty(group);
+                foreach (var deck in group)
+                foreach (var prefix in new[] { alias, code })
+                foreach (var suffix in new[] { "", "#", "#F" })
+                {
+                    var password = $"AiS{prefix.ToUpperInvariant()}0{deck.Rank}{suffix}";
+                    Assert.True(GwentMatchs.IsAis(password));
+                    Assert.Same(deck, GwentMatchs.ParseAis(password).Find(pool));
+                }
+            }
+            Assert.Equal("群岛二号v2", GwentMatchs.ParseAis("aisq2").Find(pool).DisplayName);
+            Assert.Same(GwentMatchs.ParseAis("aisq2").Find(pool), GwentMatchs.ParseAis("aisq02#f").Find(pool));
+        }
+
+        [Fact]
+        public void NeuralPasswordInvalidTargetsNeverEnterLegacyRooms()
+        {
+            var pool = new AisPool();
+            var matches = new GwentMatchs(null, null, null, pool);
+            foreach (var password in new[] { "aisq0", "aisq99", "aiss22", "aissk26#f", "aismo", "aisb#",
+                "AISD-1", "aisg+1", "aisst1#f#", "aisnr1 ", "aisng2147483648", "aisq2x", "aisq2\0" })
+            {
+                Assert.True(GwentMatchs.IsAis(password));
+                var target = GwentMatchs.ParseAis(password);
+                Assert.False(target.IsRandom);
+                Assert.Null(target.Find(pool));
+                Assert.False(matches.PlayerJoin(null, password));
+            }
+            Assert.Empty(matches.GwentRooms);
+        }
 
         [Fact]
         public void VersionedManifestBindsNamesRanksAndIndependentLegalDecks()

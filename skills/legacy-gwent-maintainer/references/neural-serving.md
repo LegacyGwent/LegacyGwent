@@ -1,6 +1,6 @@
 # Versioned AIS challenges
 
-Last verified: 2026-12-22
+Last verified: 2026-12-23
 
 ## Serving contract
 
@@ -41,13 +41,19 @@ Last verified: 2026-12-22
   `AisRosterCatalog` discovers history files. Never reuse a current roster
   while querying a historical version. Publish and Docker checks must
   include all history files. Update roster checks on promotion.
-- All three password forms use the active pool only. An ID receives one
+- Only `ais`, `ais#` and `ais#f` draw randomly. An ID receives one
   ticket after its first counted PlayerWin in that version and five until
   then. Synchronize the sampler after acknowledged writes and initialize
   it from distinct IDs in a background worker. Keep MongoDB off the draw
   path. While loading, on failure or after 15 seconds without a successful
   heartbeat, sample uniformly. The worker checks every five seconds and
   rebuilds the snapshot on recovery, merging wins during the read.
+- To choose a current opponent, append a faction code (g/mo, d/ng, b/nr,
+  s/st, q/sk) and its decimal rank to `ais`. Ignore case, leading zeros and
+  one optional `#` or `#f`. Resolve the full faction and rank against the
+  active pool. Keep malformed or absent ranks under these prefixes out of
+  legacy matchmaking. Only opponent selection changes. Use the same session
+  lock, game reservation, recorder and win tracking for both routes.
 - Verify a release with aggregate counts and server-side digests of the
   same pre-deploy match IDs and corresponding legacy summaries. Use an
   identical UTC cutoff on both sides. Never run a probe game in production.
