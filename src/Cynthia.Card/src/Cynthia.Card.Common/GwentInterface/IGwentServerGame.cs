@@ -55,6 +55,8 @@ namespace Cynthia.Card
         //----------------------------------------------------------------------------------------------
         //自动向玩家推送更新消息
         Task SetAllInfo();
+        // Automatic invalidation after a removal. Explicit Set*Info calls always publish now.
+        Task NotifyZoneRemoval(int playerIndex, RowPosition from);
         Task SetCemeteryInfo(int playerIndex);
         Task SetGameInfo();
         Task SetCardsInfo();

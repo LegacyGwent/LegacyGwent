@@ -633,7 +633,12 @@ namespace Cynthia.Card.Server
             if (!IsSettled) await BigRoundEnd();
         }
 
-        public async Task RoundPlayCard(int playerIndex, RoundInfo cardInfo, bool autoUpdateCemetery = true, bool autoUpdateDeck = true)//哪一位玩家,打出第几张手牌,打到了第几排,第几列
+        public Task RoundPlayCard(int playerIndex, RoundInfo cardInfo, bool autoUpdateCemetery = true, bool autoUpdateDeck = true)
+            => HeadlessFastMode
+                ? ResolvePlay(playerIndex, cardInfo, autoUpdateCemetery, autoUpdateDeck)
+                : PlayWithZoneUpdates(playerIndex, cardInfo, autoUpdateCemetery, autoUpdateDeck);
+
+        private async Task ResolvePlay(int playerIndex, RoundInfo cardInfo, bool autoUpdateCemetery, bool autoUpdateDeck)
         {   //获取卡牌,手牌或者领袖,将那个GameCard存起来
             var card = cardInfo.HandCardIndex == -1 ? PlayersLeader[playerIndex][0] : PlayersHandCard[playerIndex][cardInfo.HandCardIndex];
             AisRecorder?.RecordPlay(playerIndex, card, cardInfo.CardLocation);
@@ -655,7 +660,6 @@ namespace Cynthia.Card.Server
                 if (autoUpdateDeck)
                     await SetDeckInfo();
             }
-            AisRecorder?.RecordPlayResult(playerIndex);
         }
 
 
@@ -1094,13 +1098,12 @@ namespace Cynthia.Card.Server
             source.PlayerIndex = WhoRow(target);
             AisRecorder?.RecordMove(source, sourceSeatBeforeMove, sourceRowBeforeMove, sourceIndexBeforeMove, targetIndex);
 
-            if (autoUpdateCemetery && (player1SoureRow.IsInCemetery() || player1TagetRow.IsInCemetery()))
+            if (!HeadlessFastMode)
             {
-                await SetCemeteryInfo();
-            }
-            if (autoUpdateDeck && (player1SoureRow.IsInDeck() || player1TagetRow.IsInDeck()))
-            {
-                await SetDeckInfo();
+                if (autoUpdateCemetery && (player1SoureRow.IsInCemetery() || player1TagetRow.IsInCemetery()))
+                    await RequestZoneUpdate(Zones.Cemeteries);
+                if (autoUpdateDeck && (player1SoureRow.IsInDeck() || player1TagetRow.IsInDeck()))
+                    await RequestZoneUpdate(Zones.Decks);
             }
             if (!sourceRowBeforeMove.IsNone() &&
                 !sourceRowBeforeMove.IsInDeck() &&
@@ -1340,6 +1343,8 @@ namespace Cynthia.Card.Server
         public async Task SetAllInfo()
         {
             if (HeadlessFastMode) return;
+            // Unity keeps its cemetery browser separate. The deck views follow SetAllInfo.
+            await FlushZoneUpdates(Zones.Cemeteries);
             var task1 = SendRecordedOperation(Player1Index, ServerOperationType.SetAllInfo, GetAllInfo(TwoPlayer.Player1));
             var task2 = SendRecordedOperation(Player2Index, ServerOperationType.SetAllInfo, GetAllInfo(TwoPlayer.Player2));
             // Send spectator-specific info to all viewers (shows both players' hands)
@@ -1352,35 +1357,11 @@ namespace Cynthia.Card.Server
             .Select(x => x.Status).OrderBy(x => x.CardId).OrderByDescending(x => x.Group)
             .ThenByDescending(x => x.Strength).ToList();
 
-        private readonly bool[] _batchDeckStatus = new bool[2];
-        private readonly bool[] _deckStatusPending = new bool[2];
-
-        public async Task BatchDeckStatusUpdates(int playerIndex, Func<Task> update)
-        {
-            // Nested changes to the same deck belong to the outer batch.
-            if (HeadlessFastMode || _batchDeckStatus[playerIndex])
-            {
-                await update();
-                return;
-            }
-            _batchDeckStatus[playerIndex] = true;
-            try
-            {
-                await update();
-            }
-            finally
-            {
-                _batchDeckStatus[playerIndex] = false;
-                if (_deckStatusPending[playerIndex])
-                    await SetDeckInfo(playerIndex);
-            }
-        }
-
         public Task SetDeckInfo(int playerIndex)
         {
             if (HeadlessFastMode) return Task.CompletedTask;
-            // An explicit refresh (including a zone move) includes all pending changes.
-            _deckStatusPending[playerIndex] = false;
+            _pendingZones &= ~DeckZone(playerIndex);
+            _deckMembershipChanges &= ~DeckZone(playerIndex);
             var deck = GetDeckInfo(playerIndex);
             var operation = playerIndex == Player1Index ? ServerOperationType.SetMyDeck : ServerOperationType.SetEnemyDeck;
             return Task.WhenAll(new[] { SendRecordedOperation(playerIndex, ServerOperationType.SetMyDeck, deck) }
@@ -1390,6 +1371,7 @@ namespace Cynthia.Card.Server
         public Task SetCemeteryInfo(int playerIndex)
         {
             if (HeadlessFastMode) return Task.CompletedTask;
+            RememberCemeteryDisplay(playerIndex);
             var player1Task = SendRecordedOperation(playerIndex, ServerOperationType.SetMyCemetery, PlayersCemetery[playerIndex].Select(x => x.Status));
             var player2Task = SendRecordedOperation(AnotherPlayer(playerIndex), ServerOperationType.SetEnemyCemetery, PlayersCemetery[playerIndex].Select(x => x.Status));
             return Task.WhenAll(player1Task, player2Task);
@@ -1498,6 +1480,19 @@ namespace Cynthia.Card.Server
                 EnemyCemeteryCount = PlayersCemetery[enemyPlayerIndex].Count(),
             };
         }
+        // A spent leader has left the slot. Unity still reads the leader's faction
+        // from a non-null status when restoring the board, even when unavailable.
+        private CardStatus LeaderView(int seat)
+        {
+            var leader = PlayersLeader[seat].FirstOrDefault();
+            if (leader != null) return leader.Status;
+            var id = PlayerBaseDeck[seat].Leader.CardId;
+            return new CardStatus(id, PlayersFaction[seat], RowPosition.MyLeader)
+            {
+                IsPremium = UsesPremiumLeader(Players[seat], id)
+            };
+        }
+
         public GameInfomation GetCardsInfo(TwoPlayer player)
         {
             var myPlayerIndex = (player == TwoPlayer.Player1 ? Player1Index : Player2Index);
@@ -1506,8 +1501,8 @@ namespace Cynthia.Card.Server
             {
                 IsMyLeader = IsPlayersLeader[myPlayerIndex],
                 IsEnemyLeader = IsPlayersLeader[enemyPlayerIndex],
-                MyLeader = PlayersLeader[myPlayerIndex][0].Status,
-                EnemyLeader = PlayersLeader[enemyPlayerIndex][0].Status,
+                MyLeader = LeaderView(myPlayerIndex),
+                EnemyLeader = LeaderView(enemyPlayerIndex),
                 MyHandCard = PlayersHandCard[myPlayerIndex].Select(x => x.Status),
                 MyStay = PlayersStay[myPlayerIndex].Select(x => x.Status),
                 EnemyStay = PlayersStay[enemyPlayerIndex].Select(x => x.Status),
@@ -1623,8 +1618,8 @@ namespace Cynthia.Card.Server
                 EnemyWinCount = PlayersWinCount[enemyPlayerIndex],
                 IsMyLeader = IsPlayersLeader[myPlayerIndex],
                 IsEnemyLeader = IsPlayersLeader[enemyPlayerIndex],
-                MyLeader = PlayersLeader[myPlayerIndex][0].Status,
-                EnemyLeader = PlayersLeader[enemyPlayerIndex][0].Status,
+                MyLeader = LeaderView(myPlayerIndex),
+                EnemyLeader = LeaderView(enemyPlayerIndex),
                 EnemyName = Players[enemyPlayerIndex].PlayerName,
                 MyName = Players[myPlayerIndex].PlayerName,
                 EnemyAvatar = Players[enemyPlayerIndex].CurrentAvatar,
@@ -1678,8 +1673,8 @@ namespace Cynthia.Card.Server
                 EnemyWinCount = PlayersWinCount[Player2Index],
                 IsMyLeader = IsPlayersLeader[Player1Index],
                 IsEnemyLeader = IsPlayersLeader[Player2Index],
-                MyLeader = PlayersLeader[Player1Index][0].Status,
-                EnemyLeader = PlayersLeader[Player2Index][0].Status,
+                MyLeader = LeaderView(Player1Index),
+                EnemyLeader = LeaderView(Player2Index),
                 EnemyName = Players[Player2Index].PlayerName,
                 MyName = Players[Player1Index].PlayerName,
                 EnemyAvatar = Players[Player2Index].CurrentAvatar,
@@ -1716,8 +1711,8 @@ namespace Cynthia.Card.Server
             {
                 IsMyLeader = IsPlayersLeader[Player1Index],
                 IsEnemyLeader = IsPlayersLeader[Player2Index],
-                MyLeader = PlayersLeader[Player1Index][0].Status,
-                EnemyLeader = PlayersLeader[Player2Index][0].Status,
+                MyLeader = LeaderView(Player1Index),
+                EnemyLeader = LeaderView(Player2Index),
                 // For spectators, show both players' hands fully visible
                 MyHandCard = PlayersHandCard[Player1Index].Select(x => x.Status),
                 EnemyHandCard = PlayersHandCard[Player2Index].Select(x => x.Status),
@@ -1841,15 +1836,12 @@ namespace Cynthia.Card.Server
             // Use their existing visibility-aware messages after status changes.
             if (card.Status.CardRow.IsInCemetery())
             {
-                await SetCemeteryInfo();
+                await RequestZoneUpdate(Zones.Cemeteries);
                 return;
             }
             if (card.Status.CardRow.IsInDeck())
             {
-                if (_batchDeckStatus[card.PlayerIndex])
-                    _deckStatusPending[card.PlayerIndex] = true;
-                else
-                    await SetDeckInfo(card.PlayerIndex);
+                await RequestZoneUpdate(DeckZone(card.PlayerIndex), statusOnly: true);
                 return;
             }
             if (card.Status.CardRow.IsOnRow())
@@ -2118,10 +2110,13 @@ namespace Cynthia.Card.Server
             if (player2 is NeuralAIPlayer ai) ai.Choices = this;
         }
 
+        private static bool UsesPremiumLeader(Player player, string id) =>
+            player is AIPlayer || (player.Deck.PremiumLeader ?? UsesPremium(player, id));
+
         private void ApplyDeckVersions(Player player, int index)
         {
             foreach (var leader in PlayersLeader[index])
-                leader.Status.IsPremium = player is AIPlayer || (player.Deck.PremiumLeader ?? UsesPremium(player, leader.Status.CardId));
+                leader.Status.IsPremium = UsesPremiumLeader(player, leader.Status.CardId);
             var remaining = player.Deck.PremiumCards == null ? null : new Dictionary<string, int>(player.Deck.PremiumCards);
             foreach (var card in PlayersDeck[index])
             {
@@ -2320,14 +2315,7 @@ namespace Cynthia.Card.Server
         public async Task<Operation<UserOperationType>> ReceiveAsync(int playerIndex)
         {
             if (IsSettled) throw new OperationCanceledException("Game has ended.");
-            if (Players[Player1Index] is ClientPlayer)
-            {
-                await ((ClientPlayer)Players[Player1Index]).SendOperactionList();
-            }
-            if (Players[Player2Index] is ClientPlayer)
-            {
-                await ((ClientPlayer)Players[Player2Index]).SendOperactionList();
-            }
+            await SendOperactionList();
             var input = Players[playerIndex].ReceiveAsync();
             if (await Task.WhenAny(input, _setGameEnd.Task) != input || IsSettled)
                 throw new OperationCanceledException("Game has ended.");
@@ -2339,8 +2327,15 @@ namespace Cynthia.Card.Server
 
         private Task SendRecordedOperation(int seat, ServerOperationType type, params object[] arguments)
         {
-            if (AisRecorder == null) return Players[seat].SendAsync(type, arguments);
-            return SendRecordedOperation(seat, Operation.Create(type, arguments));
+            var sending = AisRecorder == null
+                ? Players[seat].SendAsync(type, arguments)
+                : SendRecordedOperation(seat, Operation.Create(type, arguments));
+            // Never split a group in the middle or re-enter publication from its own views.
+            if (_batchPlayZones && Players[seat] is ClientPlayer client &&
+                type != ServerOperationType.SetMyDeck && type != ServerOperationType.SetMyCemetery &&
+                type != ServerOperationType.SetEnemyCemetery && (!sending.IsCompletedSuccessfully || client.PacketReady))
+                return CompletePacket(sending, seat, client);
+            return sending;
         }
 
         private Task SendRecordedOperation(int seat, Operation<ServerOperationType> operation)
@@ -2364,8 +2359,7 @@ namespace Cynthia.Card.Server
             params Operation<ServerOperationType>[] pending)
         {
             // A reaction can pause a batch for a decision by either player.
-            if (_deckStatusPending[Player1Index]) await SetDeckInfo(Player1Index);
-            if (_deckStatusPending[Player2Index]) await SetDeckInfo(Player2Index);
+            await FlushZoneUpdates();
             SetPendingRequest(playerIndex, pending.Length == 0 ? new[] { operation } : pending);
             await SendRecordedOperation(playerIndex, operation);
         }
@@ -2416,6 +2410,7 @@ namespace Cynthia.Card.Server
         public async Task SendOperactionList()
         {
             if (HeadlessFastMode) return;
+            await FlushZoneUpdates();
             if (Players[Player1Index] is ClientPlayer)
             {
                 await ((ClientPlayer)Players[Player1Index]).SendOperactionList();

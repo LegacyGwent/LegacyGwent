@@ -34,6 +34,37 @@ namespace Cynthia.Card.Server.Tests
         }
 
         [Fact]
+        public async Task MassBuffRecordsOnePrivateDeckViewBeforeTheUnchangedPlayCheckpoint()
+        {
+            var first = new Seat(CardId.KingFoltest, "first", CardId.GeraltOfRivia, CardId.Eskel);
+            var second = new Seat(CardId.Dagon, "second", CardId.Foglet);
+            var game = new GwentServerGame(first, second);
+            var recorder = game.AisRecorder = new AisRecorder(game);
+            await game.RoundPlayCard(0, new RoundInfo
+            {
+                HandCardIndex = -1, CardLocation = new CardLocation(RowPosition.MyRow1, 0)
+            });
+            await game.GameEnd(0, null, true);
+            var replay = Inflate(recorder.Compress());
+            Assert.Equal(1, (int)replay["version"]);
+            Assert.Equal(1, (int)replay["public"]["version"]);
+            var entries = replay["entries"].Children<JObject>().ToArray();
+            var result = Assert.Single(entries, e => (string)e["kind"] == "playResult");
+            var deck = result["data"]["state"][0]["deck"].ToArray();
+            Assert.Equal(2, deck.Length);
+            Assert.All(deck, c => Assert.Equal(1, (int)c["healthStatus"]));
+            var ops = entries.Where(e => (string)e["kind"] == "operation" && (int)e["seat"] == 0).ToArray();
+            var published = Assert.Single(ops, e => (string)e["data"]["type"] == "SetMyDeck");
+            Assert.True((long)published["sequence"] < (long)result["sequence"]);
+            var snapshot = JArray.Parse((string)published["data"]["arguments"][0]);
+            Assert.Equal(2, snapshot.Count);
+            Assert.Contains(CardId.Eskel, snapshot.ToString());
+            Assert.DoesNotContain(CardId.Foglet, snapshot.ToString());
+            Assert.DoesNotContain(CardId.Eskel, replay["public"].ToString());
+            Assert.Equal(2, ops.Count(e => (string)e["data"]["type"] == "ShowCardNumberChange"));
+        }
+
+        [Fact]
         public void OnlyHumanTurnStartsACountedChallenge()
         {
             var game = Table();

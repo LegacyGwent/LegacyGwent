@@ -296,13 +296,14 @@ namespace Cynthia.Card
             {
                 await Game.ShowCardBreakEffect(Card, CardBreakEffectType.Banish);
             }
-            var list = Game.RowToList(Card.PlayerIndex, Card.Status.CardRow);
+            var removedFrom = Card.Status.CardRow;
+            var list = Game.RowToList(Card.PlayerIndex, removedFrom);
             list.RemoveAt(list.IndexOf(Card));
             //所在排为放逐
             Card.Status.CardRow = RowPosition.Banish;
             await Game.SetCountInfo();
             await Game.SetPointInfo();
-            await Game.SetCemeteryInfo(Card.PlayerIndex);
+            await Game.NotifyZoneRemoval(Card.PlayerIndex, removedFrom);
         }
 
         //使卡牌"小局结束"

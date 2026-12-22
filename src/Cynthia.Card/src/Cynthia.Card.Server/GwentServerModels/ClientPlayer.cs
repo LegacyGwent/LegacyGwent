@@ -14,6 +14,14 @@ namespace Cynthia.Card.Server
         // private (TaskCompletionSource<bool> Task, string Id) _nowOkTask;
         public Func<IHubContext<GwentHub>> _hub;
         public IList<object> OperactionList { get; set; } = new List<object>();
+        private const int BufferedOperationLimit = 50;
+        // During a play the game completes a packet with its pending views.
+        // Explicit sends (including reconnect) always remain available.
+        internal bool DeferAutoSend { get; set; }
+        internal bool PacketReady
+        {
+            get { lock (OperactionList) return OperactionList.Count > BufferedOperationLimit; }
+        }
         private readonly SemaphoreSlim _sendGate = new SemaphoreSlim(1, 1);
         public ClientPlayer(User user, Func<IHubContext<GwentHub>> hub) : base()
         {
@@ -30,7 +38,7 @@ namespace Cynthia.Card.Server
                 {
                     OperactionList.Add(x.Result);
                 }
-                if (OperactionList.Count > 50)
+                if (!DeferAutoSend && PacketReady)
                     await SendOperactionList();
                 //await hub().Clients.Client(CurrentUser.ConnectionId).SendAsync("GameOperation", x.Result);
             };

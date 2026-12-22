@@ -122,7 +122,7 @@ namespace Cynthia.Card.Gameplay.Tests
         [Theory]
         [InlineData(0)]
         [InlineData(1)]
-        public async Task SvalblodOnlyPublishesTheCompletedPowerBatchAndFinalDeck(int owner)
+        public async Task SvalblodPowerBatchSharesTheFinalDeckRefresh(int owner)
         {
             var f = CreateEmptyDeckFixture();
             f.Game.PlayersLeader[owner].Clear();
@@ -145,8 +145,7 @@ namespace Cynthia.Card.Gameplay.Tests
 
             var decks = mine.ReceivedSnapshots.Where(x => x.Type == ServerOperationType.SetMyDeck)
                 .Select(x => x.Json).ToArray();
-            Assert.Equal(2, decks.Length);
-            Assert.Equal(decks[0], decks[1]);
+            Assert.Single(decks);
             var cards = JsonConvert.DeserializeObject<List<CardStatus>>(decks[0]);
             Assert.Equal(30, cards.Count);
             Assert.All(cards, c => { Assert.Equal(7, c.Strength); Assert.Equal(-2, c.HealthStatus); });

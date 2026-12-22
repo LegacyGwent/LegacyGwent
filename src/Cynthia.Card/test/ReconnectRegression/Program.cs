@@ -162,7 +162,7 @@ enemyUser.CurrentPlayer = enemy;
 old.UserState = enemyUser.UserState = UserState.Play;
 wire.FailMatchResult = true;
 var startup = (Task)typeof(GwentMatchs).GetMethod("StartGameCore", BindingFlags.NonPublic | BindingFlags.Instance)
-    .Invoke(startupMatches, new object[] { startupRoom, false, false });
+    .Invoke(startupMatches, new object[] { startupRoom, false, false, Type.Missing });
 await startup.WaitAsync(TimeSpan.FromSeconds(3));
 Check(startupMatches.GwentRooms.Count == 0 && old.CurrentPlayer == null && enemyUser.CurrentPlayer == null
     && old.UserState == UserState.Standby && enemyUser.UserState == UserState.Standby,
@@ -219,6 +219,75 @@ brokenCapture.Enqueue(0, "failure-fixture", DateTimeOffset.UtcNow);
 try { await brokenCapture.DrainAsync("error propagation"); throw new Exception("Persistence failure was hidden"); }
 catch (InvalidOperationException error) when (error.Message == "persistence fixture failure") { }
 Console.WriteLine("PASS: shared reward fixture records on game context, awaits asynchronous persistence outside it and preserves failures/keys");
+
+// A long play can roll a transport packet without a decision or an explicit send.
+// Keep the private browser current at that boundary as well as on reconnect.
+var burstPlayer = new ClientPlayer(new User("burst", "first"), () => hub)
+{
+    Deck = new DeckModel { Leader = CardId.KingFoltest, PremiumLeader = true, Deck = Enumerable.Repeat(CardId.Eskel, 30).ToList() }
+};
+var burstEnemy = new ClientPlayer(new User("other", "second"), () => hub)
+{
+    Deck = new DeckModel { Leader = CardId.Dagon, Deck = new List<string> { CardId.Foglet } }
+};
+var burstGame = new GwentServerGame(burstPlayer, burstEnemy);
+wire.Batches.Clear();
+await burstGame.RoundPlayCard(0, new RoundInfo
+{
+    HandCardIndex = -1, CardLocation = new CardLocation(RowPosition.MyRow1, 0)
+});
+var automatic = wire.Batches.SelectMany(batch => batch).Cast<Operation<ServerOperationType>>()
+    .Where(o => o.OperationType == ServerOperationType.SetMyDeck).ToList();
+Check(automatic.Any(o => o.Arguments.Single().Contains(CardId.Eskel)), "Partial play packet missed its private deck");
+Check(await burstGame.ResendGameState(0), "Unable to reconnect after leader play");
+var restoredBoard = Newtonsoft.Json.JsonConvert.DeserializeObject<GameInfomation>(wire.Batches.Last()
+    .Cast<Operation<ServerOperationType>>().Single(o => o.OperationType == ServerOperationType.SetAllInfo).Arguments.Single());
+foreach (var state in new[] { restoredBoard, burstGame.GetAllInfoForSpectator(), burstGame.GetCardsInfoForSpectator() })
+    Check(!state.IsMyLeader && state.MyLeader.CardId == CardId.KingFoltest && state.MyLeader.IsPremium == true,
+        "Leader identity and premium appearance must survive a spent slot");
+var mirrored = burstGame.GetCardsInfo(TwoPlayer.Player2);
+Check(!mirrored.IsEnemyLeader && mirrored.EnemyLeader.CardId == CardId.KingFoltest && burstGame.PlayersLeader[0].Count == 0,
+    "A restored view must never return a leader to play");
+var resumedDeck = wire.Batches.Last().Cast<Operation<ServerOperationType>>()
+    .Single(o => o.OperationType == ServerOperationType.SetMyDeck).Arguments.Single();
+var visible = Newtonsoft.Json.JsonConvert.DeserializeObject<List<CardStatus>>(resumedDeck);
+Check(visible.Count == 30 && visible.All(c => c.CardId == CardId.Eskel && c.HealthStatus == 1),
+    "Reconnect must replace the partial view with the full, final owner deck");
+Console.WriteLine("PASS: packet rollover carries the current deck and reconnect restores final private state");
+
+var probe = burstGame.PlayersDeck[0][0];
+await burstGame.LogicCardMove(probe, burstGame.PlayersHandCard[0], 0, false, false);
+probe.Effects.Clear();
+probe.Effect = new MoveAtPacketLimit(probe, burstPlayer);
+probe.Effects.Add(probe.Effect);
+burstPlayer.ClearOperactionList();
+burstEnemy.ClearOperactionList();
+wire.Batches.Clear();
+await burstGame.RoundPlayCard(0, new RoundInfo
+{
+    HandCardIndex = 0, CardLocation = new CardLocation(RowPosition.MyRow2, 0)
+});
+var frame = wire.Batches.First().Cast<Operation<ServerOperationType>>().ToList();
+foreach (var type in new[] { ServerOperationType.SetMyDeck, ServerOperationType.SetMyCemetery, ServerOperationType.SetEnemyCemetery })
+    Check(frame.Count(o => o.OperationType == type) == 1, $"Packet split the pending zone group at {type}");
+Check(Newtonsoft.Json.Linq.JArray.Parse(frame.Single(o => o.OperationType == ServerOperationType.SetMyDeck)
+    .Arguments.Single()).Count == 28, "Explicit status batch masked a change to deck membership");
+Console.WriteLine("PASS: deck to cemetery movement at the packet limit publishes all visible zones together");
+
+sealed class MoveAtPacketLimit(GameCard card, ClientPlayer owner) : CardEffect(card)
+{
+    public override async Task<int> CardPlayEffect(bool isSpying, bool isReveal)
+    {
+        int padding = 50 - owner.OperactionList.Count;
+        for (int i = 0; i < padding; i++) await Game.ClientDelay(1, PlayerIndex);
+        await Game.BatchDeckStatusUpdates(PlayerIndex, async () =>
+        {
+            await Game.LogicCardMove(Game.PlayersDeck[PlayerIndex][0], Game.PlayersCemetery[PlayerIndex], 0);
+            await Game.SetCountInfo();
+        });
+        return 0;
+    }
+}
 
 sealed class Wire : ISingleClientProxy
 {

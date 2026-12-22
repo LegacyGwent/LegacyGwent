@@ -24,6 +24,32 @@ namespace Cynthia.Card.Gameplay.Tests
         }
 
         [Fact]
+        public async Task HeadlessMassBuffAndBanishDoNotSendOrQueueZoneViews()
+        {
+            var game = Table();
+            game.PlayersLeader[0].Clear();
+            game.PlayersDeck[0].Clear();
+            Add(game, CardId.KingFoltest, RowPosition.MyLeader);
+            var buffed = Add(game, CardId.GeraltOfRivia, RowPosition.MyDeck);
+            var eaten = Add(game, CardId.VicovaroMedic, RowPosition.MyCemetery);
+            var eater = Add(game, CardId.Mourntart, RowPosition.MyHand);
+            await game.RoundPlayCard(0, new RoundInfo
+            {
+                HandCardIndex = -1, CardLocation = new CardLocation(RowPosition.MyRow1, 0)
+            });
+            await game.RoundPlayCard(0, new RoundInfo
+            {
+                HandCardIndex = 0, CardLocation = new CardLocation(RowPosition.MyRow1, 1)
+            });
+            Assert.Equal(1, buffed.Status.HealthStatus);
+            Assert.Equal(2, eater.Status.HealthStatus);
+            Assert.Equal(RowPosition.Banish, eaten.Status.CardRow);
+            Assert.Empty(game.PlayersCemetery[0]);
+            Assert.All(game.PlayerToResendToViewerInfo, buffer => Assert.Empty(buffer));
+            Assert.Equal(0, game.HeadlessSteps);
+        }
+
+        [Fact]
         public async Task OptInKeepsDefaultTransportAndRequiresStandardDecks()
         {
             var live = new HeadlessGameFixture();

@@ -1,6 +1,6 @@
 # Zone transitions and state cleanup
 
-Last verified: 2026-12-22
+Last verified: 2026-12-23
 
 Verified against the DIY-AI engine used by CardMap `1.0.0.198`. These are
 current implementation rules, not a proposal to unify the helpers. Source:
@@ -76,21 +76,46 @@ play pipeline. Do not infer behavior solely from the source/destination zones.
   covers changed Doomed status, shielded and lethal targets, cleanup and
   event counts. Direct effect calls can drain queued damage too early.
 
-## Repeated status changes in a deck
+## Repeated deck and cemetery views
 
-- **Symptom** Svalblod sent 61 complete owner deck snapshots for 30
-  surviving deck targets in one ordinary play.
-- **Cause** ShowSetCard serializes a sorted deck after each damage and
-  Strengthen. Network framing groups operations but still encodes every copy.
-- **Fix** BatchDeckStatusUpdates groups only status refreshes for one seat.
-  Svalblod uses it around the deck power loop. It leaves damage, triggers,
-  hand updates, moves and the normal end-of-play refresh in their original order.
-- **Prevention** Flush before an input request and at the outer batch exit.
-  Explicit SetDeckInfo publishes pending changes, including for viewers.
-  Never suppress isolated status updates such as an off-board Countdown.
-- **Verification** SpectatorProtocolTests checks both seats, visibility,
-  nested batches, intervening decisions, moves and exception cleanup.
-  With 30 surviving targets the owner gets the batch result and final deck.
+- **Symptom** Sorting a 30-card deck with Anna sent 32 complete deck views
+  to each seat, including 32 copies of the opponent's own unchanged deck.
+  Foltest sent 31 to the owner. Mourntart banishing 20 cards sent 21 views
+  of that cemetery to each seat. Counting transport frames hides this cost.
+- **Cause** ShowSetCard, LogicCardMove and direct Banish remove or update
+  cards through different paths. Each automatic publication serialized a
+  full list, even within a single play. Banish bypasses LogicCardMove.
+- **Fix** RoundPlayCard defers only automatic zone views by seat. Explicit
+  publications consume pending changes. Preserve movement, events, animation,
+  counts, choices and the AIS operation format. A deck stays private to its
+  owner except for authorized spectators. Both players see both cemeteries.
+  HeadlessFastMode runs the resolution directly without buffering any views.
+- **Prevention** Publish before either seat's input request, explicit send,
+  and outer play exit, including discard, disabled final refresh and failure.
+  An automatic client packet includes the recipient's pending views together.
+  The 50-operation threshold is a send trigger, not a hard cap. An explicit
+  deck status batch can span packets, but membership changes must get through.
+  Unity reads Balance.ShowCardId strength from the cemetery on point updates,
+  so publish changes to that display immediately. An open legacy right-click
+  list is local and may require reopening. It sends no request to the server.
+- **Verification** ZoneUpdateTests, SpectatorProtocolTests, AisRecorderTests
+  and HeadlessFastModeTests cover both seats, interruptions, state and wire
+  boundaries. ReconnectRegression fills a packet before a deck-to-cemetery
+  move. For size comparisons use real ClientPlayer buffers and serialize both
+  SignalR streams. A fixture without packet rollover can count fewer views.
+
+## Spent leader in reconnect and spectator snapshots
+
+- **Symptom** Reconnecting or joining a view after a leader play could throw
+  ArgumentOutOfRangeException while constructing the board.
+- **Cause** Both board DTO builders indexed the empty leader slot even though
+  IsPlayersLeader was false. Unity still reads the leader's faction.
+- **Fix** LeaderView uses the live slot when present, otherwise a display
+  status from the starting leader and saved appearance. Availability stays
+  separate. Never restore a spent card to the physical slot.
+- **Prevention** Keep player and spectator full and cards-only views aligned.
+- **Verification** ReconnectRegression checks all four paths after a real
+  Foltest play and verifies the private deck and empty physical slot.
 
 ## Hand destination and point of view
 
