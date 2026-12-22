@@ -19,7 +19,8 @@ namespace Cynthia.Card
             var target = cards.Single();
             await target.Effect.Lock(Card);
             await target.Effect.Lower_Power_By(target.CardPoint() - 1, Card);
-            await Game.ShowCardMove(new CardLocation(RowPosition.EnemyHand, 0), target, refreshPoint: true);
+            // ShowCardMove resolves the destination relative to the enemy unit being returned.
+            await Game.ShowCardMove(new CardLocation(RowPosition.MyHand, 0), target, refreshPoint: true);
             return 0;
         }
     }

@@ -1,6 +1,6 @@
 # Zone transitions and state cleanup
 
-Last verified: 2026-09-15
+Last verified: 2026-12-22
 
 Verified against the DIY-AI engine used by CardMap `1.0.0.198`. These are
 current implementation rules, not a proposal to unify the helpers. Source:
@@ -45,9 +45,9 @@ play pipeline. Do not infer behavior solely from the source/destination zones.
 ## Other transitions and important boundaries
 
 - Hand/deck discard uses ToCemetery/Repair: temporary state clears, lock stays.
-- Board to hand depends on the card: Emhyr uses Repair(true); Amnesty toggles
-  Lock, sets current power to 1, then moves directly. Neither is a generic
-  automatic property of returning to hand.
+- Board-to-hand cleanup depends on the effect. Emhyr uses Repair(true).
+  Amnesty toggles Lock and sets current power to 1 before raw movement.
+  Check the destination independently of state retention.
 - Same-side board Move preserves state. Charm/cross-side placement also updates
   spying as part of landing; it is not wholesale state cleanup.
 - Resilient round survival clears Armor and positive HealthStatus, consumes
@@ -59,6 +59,21 @@ play pipeline. Do not infer behavior solely from the source/destination zones.
   failed attempt can therefore unlock without moving or sending resurrection.
   Ulle/Sigvald check for a free location before attempting automatic revival.
   This observed engine edge is documented, not changed by this card batch.
+
+## Hand destination and point of view
+
+- **Symptom** Amnesty (70115) used to give its caster the one-power enemy
+  unit despite the rule returning it to the opponent.
+- **Cause** ShowCardMove resolves RowToList relative to the moved card's
+  PlayerIndex. EnemyHand on an enemy target selects the caster's hand.
+  LogicCardMove then assigns the destination controller to the card.
+- **Fix** Amnesty uses MyHand on the selected enemy unit, after toggling its
+  lock and setting current power to one. The shared move contract is unchanged.
+- **Prevention** Check both physical hand lists and the moved unit's
+  PlayerIndex. A normalized MyHand row alone cannot distinguish the owners.
+- **Verification** AmnestyTests exercises RoundPlayCard in both seat orders,
+  checks the returned object, hand counts, power and both lock transitions,
+  and excludes Spying, Gold and friendly units.
 
 ## Verification discipline
 
