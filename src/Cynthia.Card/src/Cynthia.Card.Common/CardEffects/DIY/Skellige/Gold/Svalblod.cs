@@ -1,12 +1,11 @@
 using System.Linq;
 using System.Threading.Tasks;
-using Alsein.Extensions;
 
 namespace Cynthia.Card
 {
     [CardEffectId("70099")]//斯瓦勃洛 Svalblod
     public class Svalblod : CardEffect
-    {//对牌组中的所有单位牌造成2点伤害，随后，随后强化2点战力。
+    {
         public Svalblod(GameCard card) : base(card) { }
         public override async Task<int> CardPlayEffect(bool isSpying, bool isReveal)
         {
@@ -49,9 +48,9 @@ namespace Cynthia.Card
             {
                 if (entry.Card.Status.CardRow.IsInDeck())
                 {
-                    await Game.ShowCardMove(
-                        new CardLocation(RowPosition.MyCemetery, 0),
-                        entry.Card);
+                    // Honor Doomed and any removal already queued by Damage.
+                    // Moving a unit to the cemetery is not a discard.
+                    await entry.Card.Effect.ToCemetery();
                 }
             }
 

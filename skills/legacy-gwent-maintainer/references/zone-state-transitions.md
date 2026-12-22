@@ -60,6 +60,22 @@ play pipeline. Do not infer behavior solely from the source/destination zones.
   Ulle/Sigvald check for a free location before attempting automatic revival.
   This observed engine edge is documented, not changed by this card batch.
 
+## Sending deck units to the cemetery
+
+- **Symptom** Svalblod (70099) left a one-power Doomed Dimun Corsair
+  (64028) in the cemetery. The card was still present on the server.
+- **Cause** The final pass moved low-strength units with ShowCardMove.
+  Raw movement bypasses Repair, Doomed and the pending removal guard.
+- **Fix** Use the source-free ToCemetery for this zone change. Damage
+  already owns any lethal removal. A surviving two-strength target still
+  qualifies by its initial Strength. Neither pass counts as a discard.
+- **Prevention** Distinguish entering the cemetery from transferring a
+  card already there. Check current IsDoomed, not a printed keyword or ID.
+- **Verification** SvalblodCemeteryTests plays the leader through
+  RoundPlayCard from both seats and checks final cemetery views. It also
+  covers changed Doomed status, shielded and lethal targets, cleanup and
+  event counts. Direct effect calls can drain queued damage too early.
+
 ## Hand destination and point of view
 
 - **Symptom** Amnesty (70115) used to give its caster the one-power enemy
