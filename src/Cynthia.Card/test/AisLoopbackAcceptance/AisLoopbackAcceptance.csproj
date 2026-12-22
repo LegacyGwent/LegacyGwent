@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Cynthia.Card.AI/Cynthia.Card.AI.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="5.0.8" />
+    <PackageReference Include="MongoDB.Driver" Version="3.9.0" />
     <Compile Include="../Cynthia.Card.Collector/StandardBaseline.cs" Link="StandardBaseline.cs" />
   </ItemGroup>
 </Project>

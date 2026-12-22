@@ -18,7 +18,6 @@ namespace Cynthia.Card.Server
         private static readonly string[] Outputs = { "log_probs", "value" };
         private readonly Lazy<InferenceSession> _session;
         private readonly ILogger<NeuralInferenceService> _log;
-        private readonly bool _useActionPolicy;
         private long _fallbacks;
         public long Fallbacks => Interlocked.Read(ref _fallbacks);
 
@@ -30,7 +29,6 @@ namespace Cynthia.Card.Server
         internal NeuralInferenceService(AisPool pool, ILogger<NeuralInferenceService> log, string modelFile)
         {
             _log = log;
-            _useActionPolicy = pool.PoolVersion != "v1";
             _session = new Lazy<InferenceSession>(() => Load(pool, modelFile));
         }
 
@@ -92,8 +90,7 @@ namespace Cynthia.Card.Server
             return (best, scores.ToArray(), value);
         }
 
-        // Singletons bypass the network. v1 preserves the original fixed bid;
-        // subsequent pools use the shared action policy.
+        // Every live pool shares the same public bid and match-point policy.
         internal int Choose(Decision request, Func<PublicObservation> encode)
         {
             bool AllowedBid(int option)
@@ -102,18 +99,13 @@ namespace Cynthia.Card.Server
                 int value = NeuralActionPolicy.Bid(request, option);
                 return value >= NeuralActionPolicy.MinBid && value <= NeuralActionPolicy.MaxBid;
             }
-            bool restrictedBid = _useActionPolicy && request.IsBid;
+            bool restrictedBid = request.IsBid;
             if (request.Options.Length == 1 && (!restrictedBid || AllowedBid(0))) return 0;
-            if (!_useActionPolicy && request.IsBid)
-            {
-                int one = Array.FindIndex(request.Options, op => request.Menu.SelectList[op.Index].Name == "1");
-                if (one >= 0) return one;
-            }
             PublicObservation obs = null;
             try
             {
                 obs = encode();
-                if (_useActionPolicy) NeuralActionPolicy.Apply(obs, request, guardMatchPoint: true);
+                NeuralActionPolicy.Apply(obs, request, guardMatchPoint: true);
                 int option = obs.ToOption(Evaluate(obs).Action);
                 if (restrictedBid && !AllowedBid(option)) throw new InvalidDataException("No permitted AI bid.");
                 return option;
@@ -135,7 +127,7 @@ namespace Cynthia.Card.Server
                     if (options.Length == 0) throw new InvalidDataException("No permitted AI bid.", ex);
                     return options[Random.Shared.Next(options.Length)];
                 }
-                if (_useActionPolicy && request.Kind == DecisionKind.Turn)
+                if (request.Kind == DecisionKind.Turn)
                 {
                     // No encoded score is available. Never fall back to a voluntary
                     // concession if a real legal play (including a leader) remains.

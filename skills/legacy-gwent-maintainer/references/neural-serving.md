@@ -1,13 +1,15 @@
 # Versioned AIS challenges
 
-Last verified: 2026-12-21
+Last verified: 2026-12-22
 
 ## Serving contract
 
 - The CPU service uses the frozen evaluated actor from checkpoint `state`,
   widened to FP32. The ONNX inputs are `entities` and `actions`. Outputs are
   normalized `log_probs` and a scalar value. Compare on legal actions.
-- Publish the two files in the server's `Neural` folder outside `wwwroot`.
+- Publish the active model, pool and historical rosters under the server's
+  `Neural` folder outside `wwwroot`. Startup validates the CPU session before
+  reporting ready.
   Validate the model digest, checkpoint identity, vocabulary, observation
   schema and deck legality. The model uses a shared session with per-call
   result disposal. A malformed tensor or failed inference falls back to a
@@ -21,12 +23,34 @@ Last verified: 2026-12-21
   Concurrent mulligans use the opponent's pre-exchange snapshot. Never
   expose transient deck counts, spectator IDs or hidden hand state.
 
-- Keep v1 at bid 1 without a match-point guard. The v2 adapter uses the
-  same public action policy as offline validation. It masks bid values
-  outside 0 through 12. If the opponent has one crown and the AI is tied
-  or behind, it masks Pass while a card or leader remains playable.
-  Fallback must respect that mask. Check both versions with the
-  [offline package comparison](overnight.md) before proposing release.
+- Production hands all live decisions to `NeuralActionPolicy`. The neural
+  bid is restricted to 0 through 12. When the opponent has one crown and
+  the AI is tied or behind, mask Pass while a card or leader is playable.
+  Fallback respects the same mask. Bid 1 with no guard is historical
+  behavior for the [offline comparison](overnight.md) only.
+
+## Versioned boards and matching
+
+- The v2 package contains 117 standard decks. The counts in faction order
+  MO, NG, NR, ST, SK are 24, 24, 23, 21, 25. The v1 archive has 105 entries.
+  Package from the previous manifest so the script can project only public
+  fields into immutable `Neural/history/v1.json`. Add later archives the same
+  way. Never publish historical models or hands through the website.
+- `/ais` opens the active pool. `/ais/{version}` selects a separate board,
+  including player search, progress and individual summary links.
+  `AisRosterCatalog` discovers history files. Never reuse a current roster
+  while querying a historical version. Publish and Docker checks must
+  include all history files. Update roster checks on promotion.
+- All three password forms use the active pool only. An ID receives one
+  ticket after its first counted PlayerWin in that version and five until
+  then. Synchronize the sampler after acknowledged writes and initialize
+  it from distinct IDs in a background worker. Keep MongoDB off the draw
+  path. While loading, on failure or after 15 seconds without a successful
+  heartbeat, sample uniformly. The worker checks every five seconds and
+  rebuilds the snapshot on recovery, merging wins during the read.
+- Verify a release with aggregate counts and server-side digests of the
+  same pre-deploy match IDs and corresponding legacy summaries. Use an
+  identical UTC cutoff on both sides. Never run a probe game in production.
 
 ## Storage and access
 
@@ -73,7 +97,16 @@ python "$p/training/export_ais.py" compare $checkpoint "$scratch/samples.jsonl"
 
 - Only use a disposable local MongoDB and an isolated loopback server for
   `AisLoopbackAcceptance`. Run the CLI with `--help` for the scenario options.
+  Before startup, run with `--seed` on an empty disposable database.
+  Supply `--mongo`, `--pool` and `--history-pool` for both calls. Then
+  replace the seed flag with `--url` pointing to the local hub and use
+  `--sampling-trials` for additional draw observations. Check both boards,
+  private archive integrity, legal bids and guard opportunities. Use
+  deterministic sampler tests for exact ticket boundaries.
   Delete test records, accounts, logs, traces and the disposable database.
+- Keep temporary test artifacts under the checkout when using
+  `--artifacts-path`. Some fixtures discover source files via ancestor
+  directories. Remove only the isolated test tree on completion.
 - Run build, tests and publish serially against the same checkout.
   **Symptom** A Windows .NET 10.0.11 test host exited in Newtonsoft.Json
   during deck synchronization. **Cause** Unconfirmed. No neural inference

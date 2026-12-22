@@ -1,6 +1,6 @@
 # Knowledge index
 
-Last verified: 2026-12-21
+Last verified: 2026-12-22
 
 Read this file first, then load only the rows relevant to the task.
 
@@ -37,7 +37,7 @@ Read this file first, then load only the rows relevant to the task.
 | Public tensors, EntityNet, IPC, PFSP or blind BO3 validation | [neural-training.md](neural-training.md) | Offline standard-only collection, safety checks and evaluation |
 | Multi-generation QD, joint training, BT qualification and frozen A/B/C exams | [quality-diversity.md](quality-diversity.md) | Offline evolution, selection, audits and recovery |
 | Offline v2 coevolution, CPU observer and frozen package comparison | [overnight.md](overnight.md) | Launch, monitoring, resumption and evidence |
-| Versioned ais opponents, private replays and challenge board | [neural-serving.md](neural-serving.md) | CPU export, admission, visibility and local verification |
+| Weighted ais opponents, private replays and archived boards | [neural-serving.md](neural-serving.md) | CPU export, admission, visibility and local verification |
 | Card-batch publication, preflight, repeated CI | [release-preflight.md](release-preflight.md) | First-push gates and release-loop prevention |
 | Card-pool reset, retirement, deck-code compatibility | [card-pool-migrations.md](card-pool-migrations.md) | Immutable map ordering, classification, data migration |
 | Windows setup, local server, MongoDB, Unity | [development.md](development.md) | Reproducible local workflows |

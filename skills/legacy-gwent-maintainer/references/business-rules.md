@@ -1,6 +1,6 @@
 # Business rules
 
-Last verified: 2026-12-21
+Last verified: 2026-12-22
 
 ## DIY-AI release identity
 
@@ -100,7 +100,9 @@ Last verified: 2026-12-21
 ## AI matchmaking
 
 - The exact case-insensitive passwords `ais`, `ais#` and `ais#f` select a
-  uniform random versioned standard opponent. Keep these ahead of the
+  current standard opponent. An undefeated entry has five times the weight
+  of a defeated one. See [versioned boards](neural-serving.md) for the
+  eligibility filter and outage behavior. Keep these ahead of the
   legacy prefix and forced-password branches. They count as AI matches
   with no ranked MMR, GG receipt or human daily crown.
 

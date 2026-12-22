@@ -112,8 +112,7 @@ namespace Cynthia.Card.Server.Tests
         [Fact]
         public void LaterPoolChoosesHighestLegalModelScoreAndBoundsFallback()
         {
-            var json = File.ReadAllText(AisPool.Asset("ai-deck-pool.json"));
-            using var cpu = new NeuralInferenceService(new AisPool(json.Replace("v1", "v2")),
+            using var cpu = new NeuralInferenceService(new AisPool(),
                 NullLogger<NeuralInferenceService>.Instance);
             var d = BidMenu();
             var obs = PublicEncoder.Encode(new ClientGameData(), 0, d);
@@ -136,9 +135,11 @@ namespace Cynthia.Card.Server.Tests
                 DecisionOption.Pass, DecisionOption.At(new CardLocation(RowPosition.MyLeader, 0)) } };
             Assert.Equal(1, cpu.Choose(forcedFallback, () => throw new InvalidDataException()));
 
-            using var v1 = new NeuralInferenceService(new AisPool(json), NullLogger<NeuralInferenceService>.Instance);
-            Assert.Equal(NeuralActionPolicy.BidOption(d, 1), v1.Choose(d, () => throw new InvalidDataException()));
-            Assert.Equal(0, v1.Fallbacks);
+            var (turn, state) = Turn(31, 74, 1, true, true);
+            int chosen = cpu.Choose(turn, () => state);
+            Assert.Equal(PointerKind.Card, turn.Options[chosen].Kind);
+            Assert.False(Legal(state, turn.Options.Length - 1));
+            Assert.Equal(13, cpu.Fallbacks);
         }
     }
 }

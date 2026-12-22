@@ -85,10 +85,17 @@ internal static class FullKit
             var cpu = d.Seat == v2Seat ? cpu2 : cpu1;
             var view = PublicEncoder.View(game!, d);
             int round = game!.CurrentRoundCount;
-            // Exactly the online CPU choice path, via the same typed request and public encoder.
-            int option = fixedPrice && d.Seat == v2Seat && d.IsBid
-                ? NeuralActionPolicy.BidOption(d, 1)
-                : cpu.Choose(d, () => PublicEncoder.Encode(view, round, d));
+            // The retired v1 policy exists only in this offline evaluator.
+            int option;
+            if (d.IsBid && (fixedPrice || d.Seat != v2Seat))
+                option = NeuralActionPolicy.BidOption(d, 1);
+            else if (d.Seat == v2Seat)
+                option = cpu.Choose(d, () => PublicEncoder.Encode(view, round, d));
+            else
+            {
+                var obs = PublicEncoder.Encode(view, round, d);
+                option = obs.ToOption(cpu.Evaluate(obs).Action);
+            }
             if (cpu.Fallbacks != 0 || (uint)option >= d.Options.Length)
                 throw new InvalidDataException($"Fallback or illegal choice in {seats[d.Seat].AiId}.");
             var chosen = d.Options[option];
@@ -208,7 +215,8 @@ internal static class FullKit
     internal static async Task Run(string v2Directory, string output, int pairCount, int concurrency, bool fixedPrice)
     {
         if (pairCount < 0 || concurrency < 1) throw new ArgumentOutOfRangeException();
-        string v1Directory = Path.GetDirectoryName(AisPool.Asset("model.onnx"))!;
+        string v1Directory = Environment.GetEnvironmentVariable("GWENT_OFFLINE_V1_PACKAGE")
+            ?? throw new InvalidOperationException("Point GWENT_OFFLINE_V1_PACKAGE to an independent v1 package.");
         if (Path.GetFullPath(v2Directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             .Equals(Path.GetFullPath(v1Directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Require an independent offline v2 package directory.", nameof(v2Directory));
@@ -216,7 +224,7 @@ internal static class FullKit
         var v1 = ReadPackage(v1Directory, "v1");
         var v2 = ReadPackage(Path.GetFullPath(v2Directory), "v2");
         var logger = NullLogger<NeuralInferenceService>.Instance;
-        using var cpu1 = new NeuralInferenceService(v1.Pool, logger);
+        using var cpu1 = new NeuralInferenceService(v1.Pool, logger, v1.ModelFile);
         using var cpu2 = new NeuralInferenceService(v2.Pool, logger, v2.ModelFile);
         if (!cpu1.IsReady() || !cpu2.IsReady()) throw new InvalidDataException("Unable to initialize both validated CPU sessions.");
         VerifyPackage(v1);

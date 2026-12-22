@@ -27,11 +27,11 @@ def run(work, save, pool, dll, pairs, wait, bid_control=False):
     source = pool/"ai-deck-pool.json"
     if lock["model"] != sha(model) or lock["pool"] != sha(source):
         raise ValueError("Candidate changed")
-    cpu = dll.parent/"Neural"
+    cpu = Path(os.environ["GWENT_OFFLINE_V1_PACKAGE"])
     v1 = read(cpu/"ai-deck-pool.json")
     if (v1["checkpointSha256"] != V1 or v1["poolVersion"]!="v1" or
             v1["modelSha256"] != sha(cpu/"model.onnx") or
-            sha(cpu/"model.onnx") != sha(HERE.parent/"src/Cynthia.Card.Server/Neural/model.onnx")):
+            sha(cpu/"model.onnx") != "297bc4de19578d70236f8b8160f3e30e4469bdd150e8c5a82b98615dbf3bd2cb"):
         raise ValueError("Wrong deployed v1 reference")
     with tempfile.TemporaryDirectory(dir=work, prefix="release-test-") as staging:
         kit = Path(staging)

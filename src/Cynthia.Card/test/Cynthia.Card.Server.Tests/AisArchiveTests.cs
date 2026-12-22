@@ -97,7 +97,7 @@ namespace Cynthia.Card.Server.Tests
         [Fact]
         public void AdmissionReservesAtLeastSixteenMatchesAndReleaseIsIdempotent()
         {
-            using var archive = new AisArchive(null, null, NullLogger<AisArchive>.Instance);
+            using var archive = new AisArchive(null, null, NullLogger<AisArchive>.Instance, null);
             var slots = Enumerable.Range(0, 16).Select(_ => archive.TryReserveMatch()).ToArray();
             Assert.All(slots, slot => Assert.NotNull(slot));
             Assert.Null(archive.TryReserveMatch());

@@ -4,6 +4,12 @@ Last verified: 2026-12-22
 
 ## Launch boundaries
 
+For historical v1 CPU comparisons, set `GWENT_OFFLINE_V1_PACKAGE` to an
+isolated copy of the original v1 `model.onnx` and `ai-deck-pool.json` from
+the published revision. Check the pinned digest. The live package now
+serves v2, and its history holds only display metadata. Keep fixed bid 1
+and unguarded play confined to the historical comparator.
+
 Run only in the dedicated trainer checkout. Reuse a CUDA PyTorch environment.
 The examples assume Windows, Python 3.13, .NET 10 and an existing local
 artifact tree with Stage1-v2, Stage1.5 and Stage2. Use new empty work,

@@ -1,22 +1,26 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Cynthia.Card.Server.Pages;
+using Cynthia.Card.Server.Services;
 using Xunit;
 
 namespace Cynthia.Card.Server.Tests
 {
     public class AisPageTests
     {
-        private static AisDeck Deck(string id, int rank = 1, string faction = "Skellige", string version = "v1") =>
-            new AisDeck(version, id, id, id, faction, rank, 1000, "leader", "style", Array.Empty<string>());
+        private static AisRosterEntry Deck(string id, int rank = 1, string faction = "Skellige", string version = "v1") =>
+            new AisRosterEntry(version, id, id, id, faction, rank, 1000, "leader", "style");
 
-        [Fact]
-        public void EmptyArchiveStillShowsEveryCurrentOpponentWithZeroMatches()
+        [Theory]
+        [InlineData("v1", "v2")]
+        [InlineData("v2", "v1")]
+        public void EmptyArchiveStillShowsEverySelectedOpponentWithZeroMatches(string version, string otherVersion)
         {
-            var decks = Enumerable.Range(1, 105).Select(number => Deck($"v1-{number}", number))
-                .Append(Deck("v2-1", version: "v2"));
-            var rows = AisBoard.CreateRows("v1", decks, Array.Empty<AisAiStats>());
+            var decks = Enumerable.Range(1, 105).Select(number => Deck($"{version}-{number}", number, version: version))
+                .Append(Deck($"{otherVersion}-1", version: otherVersion));
+            var rows = AisBoard.CreateRows(version, decks, Array.Empty<AisAiStats>());
 
             Assert.Equal(105, rows.Count);
             Assert.All(rows, row =>
@@ -27,7 +31,25 @@ namespace Cynthia.Card.Server.Tests
                 Assert.False(row.IsConquered);
                 Assert.Equal("AisUnplayed", AisBoard.StatusKey(row));
             });
-            Assert.DoesNotContain(rows, row => row.Deck.PoolVersion == "v2");
+            Assert.DoesNotContain(rows, row => row.Deck.PoolVersion == otherVersion);
+        }
+
+        [Fact]
+        public void BoardRowsApplyOnlyStatisticsForSelectedRosterEntries()
+        {
+            var decks = new[] { Deck("v1-sk-01"), Deck("v2-sk-01", version: "v2") };
+            var stats = new[] {
+                new AisAiStats { AiId = "v1-sk-01", Losses = 2, PlayerNames = new[] { "historical-player" } },
+                new AisAiStats { AiId = "v2-sk-01", Wins = 4, PlayerNames = new[] { "current-player" } }
+            };
+            var archive = Assert.Single(AisBoard.CreateRows("v1", decks, stats));
+            var active = Assert.Single(AisBoard.CreateRows("v2", decks, stats));
+            Assert.True(archive.IsConquered);
+            Assert.Equal(2L, archive.Matches);
+            Assert.False(active.IsConquered);
+            Assert.Equal(4L, active.Matches);
+            Assert.Empty(AisBoard.Filter(new[] { archive }, "", "", "current-player", "number"));
+            Assert.Empty(AisBoard.Filter(new[] { active }, "", "", "historical-player", "number"));
         }
 
         [Fact]
@@ -91,7 +113,31 @@ namespace Cynthia.Card.Server.Tests
         [Fact]
         public void LinksUseVersionAndEscapePathSegments()
         {
+            Assert.Equal("ais/v1", AisBoard.BoardLink("v1"));
+            Assert.Equal("ais/v2", AisBoard.BoardLink("v2"));
             Assert.Equal("ais/v2/v2-sk-01", AisBoard.HistoryLink(Deck("v2-sk-01", version: "v2")));
+            Assert.Equal("ais/v1/v1-sk-01", AisBoard.HistoryLink(Deck("v1-sk-01")));
+        }
+
+        [Theory]
+        [InlineData("zh-CN", "已退役", "当前版本 v2")]
+        [InlineData("en-US", "retired", "active version v2")]
+        public void ActiveAndArchiveNoticesAreLocalized(string culture, string retired, string currentVersion)
+        {
+            var original = CultureInfo.CurrentUICulture;
+            try
+            {
+                CultureInfo.CurrentUICulture = new CultureInfo(culture);
+                var text = new SiteTextService();
+                Assert.Contains("5:1", text["AisActiveWeight"]);
+                var notice = text.Format("AisArchiveNotice", "v2");
+                Assert.Contains(retired, notice);
+                Assert.Contains(currentVersion, notice);
+            }
+            finally
+            {
+                CultureInfo.CurrentUICulture = original;
+            }
         }
     }
 }

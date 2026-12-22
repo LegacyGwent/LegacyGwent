@@ -9,14 +9,16 @@ using Cynthia.Card;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
 
-internal static class Program
+internal static partial class Program
 {
     private static readonly string[] DefaultCases = { "ais:greedy", "AiS:pass", "ais#:tie", "ais#f:surrender" };
-    private static readonly Regex AiName = new("^(怪兽|帝国|北方|松鼠|群岛)[一二三四五六七八九十]+号v1$", RegexOptions.CultureInvariant);
+    private static readonly Regex AiName = new("^(怪兽|帝国|北方|松鼠|群岛)[一二三四五六七八九十]+号v2$", RegexOptions.CultureInvariant);
     private static readonly JsonSerializerOptions OutputJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private sealed record Scenario(string Password, string Strategy);
-    private sealed record Options(Uri Endpoint, DeckModel Deck, IReadOnlyList<Scenario> Cases, TimeSpan Timeout);
+    private sealed record Options(Uri Endpoint, DeckModel Deck, IReadOnlyList<Scenario> Cases, TimeSpan Timeout,
+        ArchiveProbe Archive, int SamplingTrials);
+    private sealed record CaseEvidence(string Player, string Login, string Ai, GameStatus Outcome, bool Surrendered, int Rounds);
     private sealed record RoundEvidence(string Outcome, int PlayerPoints, int AiPoints, int PlayerCrowns, int AiCrowns);
     private sealed class ProbeFailure(string message) : Exception(message);
 
@@ -25,8 +27,9 @@ internal static class Program
         Console.OutputEncoding = new UTF8Encoding(false);
         if (args.Length == 0 || args.Contains("--help"))
         {
-            Console.WriteLine("AisLoopbackAcceptance --url http://127.0.0.1:PORT/hub/gwent [--pool FILE --faction Monsters --rank 1] [--case ais:greedy --case AiS:pass ...] [--timeout-seconds 180]");
-            Console.WriteLine("Modes: greedy, random, pass, tie, surrender. Without --pool uses the legal registration starter deck. Default cases: " + string.Join(", ", DefaultCases));
+            Console.WriteLine("AisLoopbackAcceptance --url http://127.0.0.1:PORT/hub/gwent --mongo mongodb://127.0.0.1:PORT --pool V2_FILE --history-pool V1_FILE [--faction Monsters --rank 1 --sampling-trials 12] [--case ais:greedy --case AiS:pass ...] [--timeout-seconds 180]");
+            Console.WriteLine("Before startup, optional local seed: --seed --mongo mongodb://127.0.0.1:PORT --pool V2_FILE --history-pool V1_FILE");
+            Console.WriteLine("Modes: greedy, random, pass, tie, surrender. Uses the selected valid v2 pool deck. Default cases: " + string.Join(", ", DefaultCases));
             return args.Length == 0 ? 2 : 0;
         }
         try
@@ -37,17 +40,28 @@ internal static class Program
                 Console.WriteLine("PASS: local guards, variant parser and prompt decisions (no network)");
                 return 0;
             }
-            var options = Parse(args);
-            var run = Guid.NewGuid().ToString("N")[..10];
-            Console.WriteLine($"START run={run} cases={options.Cases.Count} deck={options.Deck.Name} leader={options.Deck.Leader}");
-            int failures = 0;
-            for (int i = 0; i < options.Cases.Count; ++i)
+            if (args.Contains("--seed"))
             {
-                var scenario = options.Cases[i];
+                var seedOptions = Parse(args, seed: true);
+                await seedOptions.Archive.SeedAsync();
+                return 0;
+            }
+            var options = Parse(args);
+            await options.Archive.VerifyBoardsAsync(options.Endpoint);
+            var cases = options.Cases.Concat(Enumerable.Range(0, options.SamplingTrials)
+                .Select(i => new Scenario("ais", "surrender"))).ToArray();
+            var evidence = new List<ArchiveEvidence>();
+            var run = Guid.NewGuid().ToString("N")[..10];
+            Console.WriteLine($"START run={run} cases={cases.Length} deck={options.Deck.Name} leader={options.Deck.Leader}");
+            int failures = 0;
+            for (int i = 0; i < cases.Length; ++i)
+            {
+                var scenario = cases[i];
                 string nickname = $"AIS验收-{run}-{i + 1:00}";
                 try
                 {
-                    await RunCase(options, scenario, nickname, Random.Shared.Next());
+                    var result = await RunCase(options, scenario, nickname, Random.Shared.Next());
+                    evidence.Add(await options.Archive.VerifyMatchAsync(result, options.Endpoint));
                 }
                 catch (Exception error)
                 {
@@ -57,7 +71,9 @@ internal static class Program
                     failures++;
                 }
             }
-            Console.WriteLine($"COMPLETE run={run} completed={options.Cases.Count - failures} failed={failures}");
+            options.Archive.Report(evidence);
+            await options.Archive.VerifyBoardsAsync(options.Endpoint);
+            Console.WriteLine($"COMPLETE run={run} completed={cases.Length - failures} failed={failures}");
             return failures == 0 ? 0 : 1;
         }
         catch (Exception error)
@@ -69,21 +85,25 @@ internal static class Program
 
     private static string SafeFailure(Exception error) => error is ProbeFailure ? error.Message : error.GetType().Name;
 
-    private static Options Parse(string[] args)
+    private static Options Parse(string[] args, bool seed = false)
     {
-        string? url = null, pool = null;
+        string? url = null, pool = null, historyPool = null, mongo = null;
         string faction = "Monsters";
-        int rank = 1, timeout = 180;
+        int rank = 1, timeout = 180, samplingTrials = 0;
         var cases = new List<Scenario>();
         for (int i = 0; i < args.Length; ++i)
         {
             string key = args[i];
+            if (key == "--seed" && seed) continue;
             if (++i == args.Length) throw new ProbeFailure("Every option requires a value.");
             string value = args[i];
             switch (key)
             {
                 case "--url": url = value; break;
                 case "--pool": pool = value; break;
+                case "--history-pool": historyPool = value; break;
+                case "--mongo": mongo = value; break;
+                case "--sampling-trials": samplingTrials = int.Parse(value); break;
                 case "--faction": faction = value; break;
                 case "--rank": rank = int.Parse(value); break;
                 case "--timeout-seconds": timeout = int.Parse(value); break;
@@ -93,7 +113,10 @@ internal static class Program
         }
         if (timeout < 5 || rank < 1) throw new ProbeFailure("Timeout must be at least five seconds and rank must be positive.");
         if (cases.Count == 0) cases.AddRange(DefaultCases.Select(ParseScenario));
-        return new Options(ValidateEndpoint(url), LoadDeck(pool, faction, rank), cases, TimeSpan.FromSeconds(timeout));
+        Check(pool != null && historyPool != null && samplingTrials >= 0, "Explicit v2 and v1 manifest files and a nonnegative sampling count are required.");
+        var archive = new ArchiveProbe(ValidateMongo(mongo), pool!, historyPool!);
+        return new Options(seed ? new Uri("http://127.0.0.1:1024/hub/gwent") : ValidateEndpoint(url),
+            LoadDeck(pool, faction, rank), cases, TimeSpan.FromSeconds(timeout), archive, samplingTrials);
     }
 
     private static Uri ValidateEndpoint(string? text)
@@ -133,7 +156,7 @@ internal static class Program
         return deck;
     }
 
-    private static async Task RunCase(Options options, Scenario scenario, string nickname, int seed)
+    private static async Task<CaseEvidence> RunCase(Options options, Scenario scenario, string nickname, int seed)
     {
         using var timeout = new CancellationTokenSource(options.Timeout);
         var ct = timeout.Token;
@@ -218,7 +241,7 @@ internal static class Program
                             outcome = result.GameStatu.ToString(), surrendered, roundCount = result.RoundCount,
                             rounds, scores, decisions, playedTurns, elapsedSeconds = Math.Round(clock.Elapsed.TotalSeconds, 2)
                         }, OutputJson));
-                        return;
+                        return new CaseEvidence(nickname, login, enemy, result.GameStatu, surrendered, result.RoundCount);
                     }
                     stage = "operation " + op.OperationType;
                     if (surrendered) continue;
@@ -277,10 +300,18 @@ internal static class Program
             catch (ProbeFailure) { continue; }
             throw new ProbeFailure("Guard accepted an unsafe URL.");
         }
+        ValidateMongo("mongodb://127.0.0.1:28167");
+        foreach (var unsafeMongo in new[] { "mongodb://localhost:28167", "mongodb://127.0.0.1:28020", "mongodb://127.0.0.1:28021",
+            "mongodb://127.0.0.1:28167/?replicaSet=foo", "mongodb://127.0.0.1:28167,another-host:28167" })
+        {
+            try { ValidateMongo(unsafeMongo); }
+            catch (ProbeFailure) { continue; }
+            throw new ProbeFailure("Guard accepted an unsafe MongoDB endpoint.");
+        }
         Check(DefaultCases.Select(ParseScenario).Count() == 4, "Default variants failed parsing.");
-        Check(AiName.IsMatch("怪兽二十一号v1") && AiName.IsMatch("群岛一号v1"), "Versioned AI name failed parsing.");
-        using var users = JsonDocument.Parse("""{"item1":[],"item2":[],"item3":[{"item1":"验收","item2":"群岛一号v1","item3":""}]}""");
-        Check(FindRoom(users.RootElement, "验收") == ("群岛一号v1", ""), "AI room tuple decoding failed.");
+        Check(AiName.IsMatch("怪兽二十一号v2") && AiName.IsMatch("群岛一号v2"), "Versioned AI name failed parsing.");
+        using var users = JsonDocument.Parse("""{"item1":[],"item2":[],"item3":[{"item1":"验收","item2":"群岛一号v2","item3":""}]}""");
+        Check(FindRoom(users.RootElement, "验收") == ("群岛一号v2", ""), "AI room tuple decoding failed.");
         var reducer = new ProtocolStrategy("pass", 1);
         Check(reducer.Answer(Operation.Create(ServerOperationType.GetMulliganInfo))!.Arguments.Single().ToType<int>() == -1, "Mulligan end did not round-trip.");
         Check(reducer.Answer(Operation.Create(ServerOperationType.GetDragOrPass))!.Arguments.Single().ToType<RoundInfo>().IsPass, "Pass did not round-trip.");

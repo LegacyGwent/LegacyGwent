@@ -58,6 +58,7 @@ namespace Cynthia.Card.Server
             services.AddHostedService(provider => provider.GetRequiredService<LoginAuditWriter>());
             services.AddSingleton<GwentDatabaseService>();
             services.AddSingleton<AisPool>();
+            services.AddSingleton<AisRosterCatalog>();
             services.AddSingleton<NeuralInferenceService>();
             services.AddSingleton<AisArchive>();
             services.AddHostedService(provider => provider.GetRequiredService<AisArchive>());
@@ -115,6 +116,13 @@ namespace Cynthia.Card.Server
             {
                 app.UseExceptionHandler("/Home/Error");
             }
+
+            // Validate the installed CPU package before the deployment health check passes.
+            var pool = app.ApplicationServices.GetRequiredService<AisPool>();
+            if (!app.ApplicationServices.GetRequiredService<NeuralInferenceService>().IsReady())
+                throw new InvalidOperationException("AIS CPU package initialization failed.");
+            logger.LogInformation("AIS CPU model ready for {Version} with {Count} opponents.",
+                pool.PoolVersion, pool.Decks.Count);
 
             app.UseRequestLocalization();
             app.UseStaticFiles();

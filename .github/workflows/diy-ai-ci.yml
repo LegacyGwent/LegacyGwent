@@ -142,6 +142,7 @@ jobs:
           test -f publish-smoke/Cynthia.Card.Server.dll
           test -s publish-smoke/Neural/model.onnx
           test -s publish-smoke/Neural/ai-deck-pool.json
+          test -s publish-smoke/Neural/history/v1.json
           test -s publish-smoke/libonnxruntime.so
 
       - name: Build server runtime image
@@ -193,8 +194,18 @@ jobs:
           fi
 
           ais_page="$(curl --fail --silent --show-error "http://127.0.0.1:$host_port/ais")"
-          grep --fixed-strings --quiet 'data-ai-id="v1-sk-01"' <<<"$ais_page"
-          grep --fixed-strings --quiet 'data-ai-id="v1-ng-20"' <<<"$ais_page"
+          archive_page="$(curl --fail --silent --show-error "http://127.0.0.1:$host_port/ais/v1")"
+          test "$(grep -o 'data-ai-id="v2-' <<<"$ais_page" | wc -l)" -eq 117
+          test "$(grep -o 'data-ai-id="v1-' <<<"$archive_page" | wc -l)" -eq 105
+          grep -Fq 'data-ai-id="v2-sk-25"' <<<"$ais_page"
+          grep -Fq 'data-ai-id="v2-ng-24"' <<<"$ais_page"
+          grep -Fq 'data-ai-id="v1-sk-22"' <<<"$archive_page"
+          if grep -Fq 'data-ai-id="v1-' <<<"$ais_page" || grep -Fq 'data-ai-id="v2-' <<<"$archive_page"; then
+            echo "AIS roster version mismatch"
+            exit 1
+          fi
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            "http://127.0.0.1:$host_port/api/ais/v2/matches/unknown/replay?download=true")" = 404
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' \
             "http://127.0.0.1:$host_port/api/ais/v1/matches/unknown/replay?download=true")" = 404
 

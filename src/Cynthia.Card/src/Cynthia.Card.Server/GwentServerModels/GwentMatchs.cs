@@ -165,7 +165,7 @@ namespace Cynthia.Card.Server
                 try
                 {
                     var room = new GwentRoom(player, password);
-                    room.AddPlayer(new NeuralAIPlayer(_ais.Draw(), _inference));
+                    room.AddPlayer(new NeuralAIPlayer(_archive.DrawOpponent(), _inference));
                     _ = StartGameCore(room, false, false, reservation);
                     return true;
                 }
