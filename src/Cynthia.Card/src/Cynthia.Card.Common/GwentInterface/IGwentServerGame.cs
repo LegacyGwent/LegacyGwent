@@ -84,6 +84,8 @@ namespace Cynthia.Card
         Task<int> CreateAndMoveStay(int playerIndex, string[] cards, int createCount = 1, bool isCanOver = false, string title = "选择生成一张卡", GameCard source = null);
         Task SendSetCard(int playerIndex, GameCard card);//更新卡牌
         Task ShowSetCard(GameCard card);//更新卡牌
+        // Coalesce status-only deck refreshes. Moves and input requests still publish current state.
+        Task BatchDeckStatusUpdates(int playerIndex, Func<Task> update);
         //------------------------
         Task SendCardNumberChange(int playerIndex, GameCard card, int num, NumberType type);//展示卡牌数字的变化
         Task ShowCardNumberChange(GameCard card, int num, NumberType type);//展示卡牌数字的变化

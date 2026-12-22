@@ -22,11 +22,14 @@ namespace Cynthia.Card
                 .Select(x => new { Card = x, Strength = x.Status.Strength })
                 .ToList();
 
-            foreach (var entry in deckUnits.Where(x => x.Strength >= 2))
+            await Game.BatchDeckStatusUpdates(PlayerIndex, async () =>
             {
-                await entry.Card.Effect.Damage(2, Card);
-                await entry.Card.Effect.Strengthen(2, Card);
-            }
+                foreach (var entry in deckUnits.Where(x => x.Strength >= 2))
+                {
+                    await entry.Card.Effect.Damage(2, Card);
+                    await entry.Card.Effect.Strengthen(2, Card);
+                }
+            });
 
             foreach (var entry in handUnits.Where(x => x.Strength >= 2))
             {

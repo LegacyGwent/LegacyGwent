@@ -122,6 +122,103 @@ namespace Cynthia.Card.Gameplay.Tests
         [Theory]
         [InlineData(0)]
         [InlineData(1)]
+        public async Task SvalblodOnlyPublishesTheCompletedPowerBatchAndFinalDeck(int owner)
+        {
+            var f = CreateEmptyDeckFixture();
+            f.Game.PlayersLeader[owner].Clear();
+            f.AddCard(owner, CardId.Svalblod, RowPosition.MyLeader);
+            for (int i = 0; i < 30; i++)
+                f.AddCard(owner, CardId.GeraltOfRivia, RowPosition.MyDeck, 5);
+            f.AddCard(1 - owner, CardId.Dandelion, RowPosition.MyDeck);
+            await f.SynchronizeClientsAsync();
+            var messages = new List<Operation<ServerOperationType>>();
+            Record(f, messages);
+            var mine = owner == 0 ? f.FirstPlayer : f.SecondPlayer;
+            var other = owner == 0 ? f.SecondPlayer : f.FirstPlayer;
+            mine.ReceivedSnapshots.Clear();
+            other.ReceivedSnapshots.Clear();
+
+            await f.Game.RoundPlayCard(owner, new RoundInfo
+            {
+                HandCardIndex = -1, CardLocation = new CardLocation(RowPosition.MyRow1, 0)
+            });
+
+            var decks = mine.ReceivedSnapshots.Where(x => x.Type == ServerOperationType.SetMyDeck)
+                .Select(x => x.Json).ToArray();
+            Assert.Equal(2, decks.Length);
+            Assert.Equal(decks[0], decks[1]);
+            var cards = JsonConvert.DeserializeObject<List<CardStatus>>(decks[0]);
+            Assert.Equal(30, cards.Count);
+            Assert.All(cards, c => { Assert.Equal(7, c.Strength); Assert.Equal(-2, c.HealthStatus); });
+            Assert.Equal(60, mine.ReceivedSnapshots.Count(x => x.Type == ServerOperationType.ShowCardNumberChange));
+            var viewerType = owner == 0 ? ServerOperationType.SetMyDeck : ServerOperationType.SetEnemyDeck;
+            Assert.Equal(decks, messages.Where(x => x.OperationType == viewerType).Select(x => x.Arguments.Single()));
+            var otherDeck = Assert.Single(other.ReceivedSnapshots, x => x.Type == ServerOperationType.SetMyDeck);
+            Assert.Contains(CardId.Dandelion, otherDeck.Json);
+            Assert.DoesNotContain(CardId.GeraltOfRivia, otherDeck.Json);
+            Assert.DoesNotContain(other.ReceivedSnapshots, x => x.Type == ServerOperationType.SetEnemyDeck);
+        }
+
+        [Fact]
+        public async Task DeckBatchFlushesBeforeDecisionsAndOnMovesWithoutDelayingTheOtherSeat()
+        {
+            var f = CreateEmptyDeckFixture();
+            var mine = f.AddCard(0, CardId.GeraltOfRivia, RowPosition.MyDeck, 5);
+            var remaining = f.AddCard(0, CardId.Eskel, RowPosition.MyDeck, 3);
+            var other = f.AddCard(1, CardId.Dandelion, RowPosition.MyDeck, 4);
+            await f.SynchronizeClientsAsync();
+            f.FirstPlayer.ReceivedSnapshots.Clear();
+            f.SecondPlayer.ReceivedSnapshots.Clear();
+            var updates = f.FirstPlayer.ReceivedSnapshots;
+            await f.Game.BatchDeckStatusUpdates(0, async () =>
+            {
+                mine.Status.Strength++;
+                await f.Game.BatchDeckStatusUpdates(0, () => f.Game.ShowSetCard(mine));
+                Assert.Empty(updates);
+                await f.Game.ShowSetCard(other);
+                Assert.Single(f.SecondPlayer.ReceivedSnapshots, x => x.Type == ServerOperationType.SetMyDeck);
+                f.SecondPlayer.MenuSelectionOverride = _ =>
+                {
+                    var beforeChoice = Assert.Single(updates, x => x.Type == ServerOperationType.SetMyDeck);
+                    var visible = JsonConvert.DeserializeObject<List<CardStatus>>(beforeChoice.Json);
+                    Assert.Equal(6, visible.Single(c => c.CardId == CardId.GeraltOfRivia).Strength);
+                    return new[] { 0 };
+                };
+                await f.Game.GetSelectMenuCards(1, new[] { other });
+                mine.Status.Strength++;
+                await f.Game.ShowSetCard(mine);
+                await f.Game.LogicCardMove(mine, f.Game.PlayersHandCard[0], 0);
+                var moved = updates.Last(x => x.Type == ServerOperationType.SetMyDeck);
+                Assert.Equal(3, JsonConvert.DeserializeObject<List<CardStatus>>(moved.Json).Single().Strength);
+                remaining.Status.Strength++;
+                await f.Game.ShowSetCard(remaining);
+                Assert.Equal(2, updates.Count(x => x.Type == ServerOperationType.SetMyDeck));
+            });
+            var final = updates.Where(x => x.Type == ServerOperationType.SetMyDeck).ToList();
+            Assert.Equal(3, final.Count);
+            Assert.Equal(4, JsonConvert.DeserializeObject<List<CardStatus>>(final.Last().Json).Single().Strength);
+        }
+
+        [Fact]
+        public async Task FailedDeckBatchRestoresImmediateUpdates()
+        {
+            var f = CreateEmptyDeckFixture();
+            var card = f.AddCard(0, CardId.GeraltOfRivia, RowPosition.MyDeck);
+            await f.SynchronizeClientsAsync();
+            f.FirstPlayer.ReceivedSnapshots.Clear();
+            await Assert.ThrowsAsync<System.InvalidOperationException>(() =>
+                f.Game.BatchDeckStatusUpdates(0, async () =>
+                {
+                    await f.Game.ShowSetCard(card);
+                    throw new System.InvalidOperationException();
+                }));
+            await f.Game.ShowSetCard(card);
+            Assert.Equal(2, f.FirstPlayer.ReceivedSnapshots.Count(x => x.Type == ServerOperationType.SetMyDeck));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
         public async Task DrawAndMulliganRestoreRealHandIdentityForEitherSide(int owner)
         {
             var f = CreateEmptyDeckFixture();

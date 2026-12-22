@@ -76,6 +76,22 @@ play pipeline. Do not infer behavior solely from the source/destination zones.
   covers changed Doomed status, shielded and lethal targets, cleanup and
   event counts. Direct effect calls can drain queued damage too early.
 
+## Repeated status changes in a deck
+
+- **Symptom** Svalblod sent 61 complete owner deck snapshots for 30
+  surviving deck targets in one ordinary play.
+- **Cause** ShowSetCard serializes a sorted deck after each damage and
+  Strengthen. Network framing groups operations but still encodes every copy.
+- **Fix** BatchDeckStatusUpdates groups only status refreshes for one seat.
+  Svalblod uses it around the deck power loop. It leaves damage, triggers,
+  hand updates, moves and the normal end-of-play refresh in their original order.
+- **Prevention** Flush before an input request and at the outer batch exit.
+  Explicit SetDeckInfo publishes pending changes, including for viewers.
+  Never suppress isolated status updates such as an off-board Countdown.
+- **Verification** SpectatorProtocolTests checks both seats, visibility,
+  nested batches, intervening decisions, moves and exception cleanup.
+  With 30 surviving targets the owner gets the batch result and final deck.
+
 ## Hand destination and point of view
 
 - **Symptom** Amnesty (70115) used to give its caster the one-power enemy

@@ -1352,9 +1352,35 @@ namespace Cynthia.Card.Server
             .Select(x => x.Status).OrderBy(x => x.CardId).OrderByDescending(x => x.Group)
             .ThenByDescending(x => x.Strength).ToList();
 
+        private readonly bool[] _batchDeckStatus = new bool[2];
+        private readonly bool[] _deckStatusPending = new bool[2];
+
+        public async Task BatchDeckStatusUpdates(int playerIndex, Func<Task> update)
+        {
+            // Nested changes to the same deck belong to the outer batch.
+            if (HeadlessFastMode || _batchDeckStatus[playerIndex])
+            {
+                await update();
+                return;
+            }
+            _batchDeckStatus[playerIndex] = true;
+            try
+            {
+                await update();
+            }
+            finally
+            {
+                _batchDeckStatus[playerIndex] = false;
+                if (_deckStatusPending[playerIndex])
+                    await SetDeckInfo(playerIndex);
+            }
+        }
+
         public Task SetDeckInfo(int playerIndex)
         {
             if (HeadlessFastMode) return Task.CompletedTask;
+            // An explicit refresh (including a zone move) includes all pending changes.
+            _deckStatusPending[playerIndex] = false;
             var deck = GetDeckInfo(playerIndex);
             var operation = playerIndex == Player1Index ? ServerOperationType.SetMyDeck : ServerOperationType.SetEnemyDeck;
             return Task.WhenAll(new[] { SendRecordedOperation(playerIndex, ServerOperationType.SetMyDeck, deck) }
@@ -1820,7 +1846,10 @@ namespace Cynthia.Card.Server
             }
             if (card.Status.CardRow.IsInDeck())
             {
-                await SetDeckInfo(card.PlayerIndex);
+                if (_batchDeckStatus[card.PlayerIndex])
+                    _deckStatusPending[card.PlayerIndex] = true;
+                else
+                    await SetDeckInfo(card.PlayerIndex);
                 return;
             }
             if (card.Status.CardRow.IsOnRow())
@@ -2334,6 +2363,9 @@ namespace Cynthia.Card.Server
         private async Task SendRequestAsync(int playerIndex, Operation<ServerOperationType> operation,
             params Operation<ServerOperationType>[] pending)
         {
+            // A reaction can pause a batch for a decision by either player.
+            if (_deckStatusPending[Player1Index]) await SetDeckInfo(Player1Index);
+            if (_deckStatusPending[Player2Index]) await SetDeckInfo(Player2Index);
             SetPendingRequest(playerIndex, pending.Length == 0 ? new[] { operation } : pending);
             await SendRecordedOperation(playerIndex, operation);
         }
