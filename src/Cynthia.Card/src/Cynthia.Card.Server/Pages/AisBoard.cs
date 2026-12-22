@@ -7,7 +7,7 @@ using Cynthia.Card.Server.Services.GwentGameService;
 
 namespace Cynthia.Card.Server.Pages
 {
-    public sealed record AisBoardRow(AisDeck Deck, AisAiStats Stats)
+    public sealed record AisBoardRow(AisRosterEntry Deck, AisAiStats Stats)
     {
         public long? Matches => Stats == null ? null : Stats.Wins + Stats.Draws + Stats.Losses;
 
@@ -20,7 +20,7 @@ namespace Cynthia.Card.Server.Pages
     {
         public static IReadOnlyList<AisBoardRow> CreateRows(
             string poolVersion,
-            IEnumerable<AisDeck> decks,
+            IEnumerable<AisRosterEntry> decks,
             IEnumerable<AisAiStats> stats)
         {
             var statsById = stats?.ToDictionary(item => item.AiId, StringComparer.Ordinal);
@@ -75,10 +75,10 @@ namespace Cynthia.Card.Server.Pages
                 .ToArray();
         }
 
-        public static string DisplayName(AisDeck deck, SiteTextService text) =>
+        public static string DisplayName(AisRosterEntry deck, SiteTextService text) =>
             text.IsEnglish ? deck.EnglishName : deck.DisplayName;
 
-        public static string LeaderName(AisDeck deck, SiteTextService text, GwentLocalizationService localization) =>
+        public static string LeaderName(AisRosterEntry deck, SiteTextService text, GwentLocalizationService localization) =>
             localization.GetCardName(text.IsEnglish ? "en" : "cn", deck.Leader)
             ?? (GwentMap.CardMap.TryGetValue(deck.Leader, out var leader) ? leader.Name : text["UnknownLeader"]);
 
@@ -101,6 +101,8 @@ namespace Cynthia.Card.Server.Pages
 
         public static string FormatTime(DateTime time) => time.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
 
-        public static string HistoryLink(AisDeck deck) => $"ais/{Uri.EscapeDataString(deck.PoolVersion)}/{Uri.EscapeDataString(deck.AiId)}";
+        public static string BoardLink(string poolVersion) => $"ais/{Uri.EscapeDataString(poolVersion)}";
+
+        public static string HistoryLink(AisRosterEntry deck) => $"{BoardLink(deck.PoolVersion)}/{Uri.EscapeDataString(deck.AiId)}";
     }
 }

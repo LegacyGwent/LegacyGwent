@@ -35,7 +35,11 @@ def frozen(pool, save, work):
 def audit_pool(pool, decks):
     manifest = read(pool/"qualification.json")
     panel = manifest["panel"]
-    if len(panel)!=50 or len(set(map(identity,panel)))!=50 or len({identity(d) for d in decks})!=len(decks):
+    expected = 100 if manifest["seed"] == 645000001 else 50
+    width = 4*expected//5
+    games = width*2
+    if (Counter(d["faction"] for d in panel) != Counter({f:expected//5 for f in FACTIONS}) or
+            len(set(map(identity,panel)))!=expected or len({identity(d) for d in decks})!=len(decks)):
         raise ValueError("Duplicate panel or finalists")
     score_map = dict(manifest["scores"])
     if len(score_map)!=manifest["candidates"]:
@@ -47,7 +51,7 @@ def audit_pool(pool, decks):
                 d["rating"]["elo"]!=round(float(bt[entry["index"]]),2) or
                 sum(x==1 for j,x,y in rows)!=d["rating"]["firstWins"] or
                 sum(y==1 for j,x,y in rows)!=d["rating"]["secondWins"] or
-                entry["name"]!=d["name"] or len(rows)!=40 or
+                entry["name"]!=d["name"] or len(rows)!=width or
             {i for i,x,y in rows}!={i for i,opp in enumerate(panel) if d["faction"]!=opp["faction"]}):
             raise ValueError("Missing paired qualifier")
         scores = [v for _,x,y in rows for v in (x,y)]
@@ -70,14 +74,14 @@ def audit_pool(pool, decks):
                 any(a["rating"]["elo"]<b["rating"]["elo"] for a,b in zip(g,g[1:]))):
             raise ValueError("Diversity or rank violation")
         by_faction[f] = dict(count=len(g),leaders=leaders,cards=len({c for d in g for c in d["deck"]}),
-            mean=statistics.mean(sims),maximum=max(sims),minimumWin=min(d["rating"]["wins"] for d in g)/80,
-            avgWin=statistics.mean(d["rating"]["wins"] for d in g)/80,
+            mean=statistics.mean(sims),maximum=max(sims),minimumWin=min(d["rating"]["wins"] for d in g)/games,
+            avgWin=statistics.mean(d["rating"]["wins"] for d in g)/games,
             avgElo=statistics.mean(d["rating"]["elo"] for d in g))
     return dict(decks=len(decks),leaders=len({d["leader"] for d in decks}),
                 cards=len({c for d in decks for c in d["deck"]}),sizes=Counter(len(d["deck"]) for d in decks),
                 operators=Counter(d["operator"] for d in decks),mean=statistics.mean(all_sim),
-                maximum=max(all_sim),by_faction=by_faction,minimumWin=min(d["rating"]["wins"] for d in decks)/80,
-                avgWin=statistics.mean(d["rating"]["wins"] for d in decks)/80)
+                maximum=max(all_sim),by_faction=by_faction,minimumWin=min(d["rating"]["wins"] for d in decks)/games,
+                avgWin=statistics.mean(d["rating"]["wins"] for d in decks)/games)
 
 
 def stratified(decks, seed):

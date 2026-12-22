@@ -30,24 +30,34 @@ namespace Cynthia.Card.Server.Tests
         public void VersionedManifestBindsNamesRanksAndIndependentLegalDecks()
         {
             var pool = new AisPool();
-            Assert.Equal(105, pool.Decks.Count);
-            Assert.Equal("v1", pool.PoolVersion);
-            Assert.Equal("群岛二十二号v1", pool.Decks.Single(x => x.AiId == "v1-sk-22").DisplayName);
+            Assert.Equal(117, pool.Decks.Count);
+            Assert.Equal("v2", pool.PoolVersion);
+            Assert.Equal("59bb1d4bc8af5f97dfc6b3230ec6a562319f29aa7c44a8f11996b11b6e664648", pool.CheckpointSha256);
+            foreach (var (code, count, name) in new[] {
+                ("mo", 24, "怪兽二十四号v2"), ("ng", 24, "帝国二十四号v2"),
+                ("nr", 23, "北方二十三号v2"), ("st", 21, "松鼠二十一号v2"), ("sk", 25, "群岛二十五号v2") })
+            {
+                var faction = pool.Decks.Where(x => x.AiId.StartsWith($"v2-{code}-", StringComparison.Ordinal)).ToArray();
+                Assert.Equal(count, faction.Length);
+                Assert.Equal(name, faction.Last().DisplayName);
+                Assert.Equal(Enumerable.Range(1, count), faction.Select(x => x.Rank));
+                Assert.Equal(faction.OrderByDescending(x => x.Elo), faction);
+            }
             foreach (var deck in pool.Decks)
             {
                 var player = new NeuralAIPlayer(deck, null);
                 Assert.Equal(deck.DisplayName, player.PlayerName);
-                Assert.EndsWith("号v1", player.PlayerName);
-                Assert.Contains("v1", deck.EnglishName);
-                Assert.StartsWith("v1-", deck.AiId);
+                Assert.EndsWith("号v2", player.PlayerName);
+                Assert.Contains("v2", deck.EnglishName);
+                Assert.StartsWith("v2-", deck.AiId);
                 Assert.True(DeckRuleset.Standard.Accepts(player.Deck) && player.Deck.IsBasicDeck());
                 Assert.True(player.Deck.Deck.Append(player.Deck.Leader).All(DiyAiCardPool.IsUserDeckCard));
                 player.Deck.Deck.Clear();
                 Assert.NotEmpty(deck.Deck);
             }
             string original = File.ReadAllText(AisPool.Asset("ai-deck-pool.json"));
-            Assert.Throws<InvalidDataException>(() => new AisPool(original.Replace("v1-sk-01", "v2-sk-01")));
-            Assert.Throws<InvalidDataException>(() => new AisPool(original.Replace("北方一号v1", "北方一号")));
+            Assert.Throws<InvalidDataException>(() => new AisPool(original.Replace("v2-sk-01", "v1-sk-01")));
+            Assert.Throws<InvalidDataException>(() => new AisPool(original.Replace("北方一号v2", "北方一号")));
         }
 
         private sealed class Human : Player

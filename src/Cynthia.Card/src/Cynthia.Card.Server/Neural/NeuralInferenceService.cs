@@ -22,14 +22,18 @@ namespace Cynthia.Card.Server
         public long Fallbacks => Interlocked.Read(ref _fallbacks);
 
         public NeuralInferenceService(AisPool pool, ILogger<NeuralInferenceService> log)
+            : this(pool, log, AisPool.Asset("model.onnx")) { }
+
+        // The offline collector can load an independent package. The same digest
+        // and model metadata checks apply to every session, including the live one.
+        internal NeuralInferenceService(AisPool pool, ILogger<NeuralInferenceService> log, string modelFile)
         {
             _log = log;
-            _session = new Lazy<InferenceSession>(() => Load(pool));
+            _session = new Lazy<InferenceSession>(() => Load(pool, modelFile));
         }
 
-        private static InferenceSession Load(AisPool pool)
+        private static InferenceSession Load(AisPool pool, string file)
         {
-            var file = AisPool.Asset("model.onnx");
             using (var input = File.OpenRead(file))
                 if (Convert.ToHexStringLower(SHA256.HashData(input)) != pool.ModelSha256)
                     throw new InvalidDataException("AI model digest mismatch.");
@@ -86,21 +90,25 @@ namespace Cynthia.Card.Server
             return (best, scores.ToArray(), value);
         }
 
-        // The game constructs all and only legal options. Bids stay locked to 1
-        // as in the paired evaluation, and singletons bypass the network.
+        // Every live pool shares the same public bid and match-point policy.
         internal int Choose(Decision request, Func<PublicObservation> encode)
         {
-            if (request.Options.Length == 1) return 0;
-            if (request.IsBid)
+            bool AllowedBid(int option)
             {
-                int one = Array.FindIndex(request.Options, op => request.Menu.SelectList[op.Index].Name == "1");
-                if (one >= 0) return one;
+                if (request.Options[option].Kind != PointerKind.Menu) return false;
+                int value = NeuralActionPolicy.Bid(request, option);
+                return value >= NeuralActionPolicy.MinBid && value <= NeuralActionPolicy.MaxBid;
             }
+            bool restrictedBid = request.IsBid;
+            if (request.Options.Length == 1 && (!restrictedBid || AllowedBid(0))) return 0;
             PublicObservation obs = null;
             try
             {
                 obs = encode();
-                return obs.ToOption(Evaluate(obs).Action);
+                NeuralActionPolicy.Apply(obs, request, guardMatchPoint: true);
+                int option = obs.ToOption(Evaluate(obs).Action);
+                if (restrictedBid && !AllowedBid(option)) throw new InvalidDataException("No permitted AI bid.");
+                return option;
             }
             catch (Exception ex)
             {
@@ -110,8 +118,23 @@ namespace Cynthia.Card.Server
                         request.Kind, request.Options.Length, count);
                 if (obs != null)
                     for (int i = 0; i < obs.Choices; i++)
-                        if (obs.Actions[i * PublicObservation.ActionWidth + PublicObservation.ActionMask] == 1)
+                        if (obs.Actions[i * PublicObservation.ActionWidth + PublicObservation.ActionMask] == 1 &&
+                            (!restrictedBid || AllowedBid(obs.ToOption(i))))
                             return obs.ToOption(i);
+                if (restrictedBid)
+                {
+                    var options = Enumerable.Range(0, request.Options.Length).Where(AllowedBid).ToArray();
+                    if (options.Length == 0) throw new InvalidDataException("No permitted AI bid.", ex);
+                    return options[Random.Shared.Next(options.Length)];
+                }
+                if (request.Kind == DecisionKind.Turn)
+                {
+                    // No encoded score is available. Never fall back to a voluntary
+                    // concession if a real legal play (including a leader) remains.
+                    var cards = Enumerable.Range(0, request.Options.Length)
+                        .Where(i => request.Options[i].Kind == PointerKind.Card).ToArray();
+                    if (cards.Length != 0) return cards[Random.Shared.Next(cards.Length)];
+                }
                 // If encoding itself failed the server's original legal list is authoritative.
                 // Draw uniformly to avoid selecting by the original hidden menu order.
                 return Random.Shared.Next(request.Options.Length);

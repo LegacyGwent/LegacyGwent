@@ -1,6 +1,6 @@
 @page "/ais/{PoolVersion}/{AiId}"
 @using Microsoft.Extensions.Logging
-@inject AisPool Pool
+@inject AisRosterCatalog Roster
 @inject AisArchive Archive
 @inject GwentLocalizationService Localization
 @inject SiteTextService Text
@@ -12,9 +12,13 @@
           Icon="oi-flag"
           CssClass="aitest-page--ais">
     <ChildContent>
-        <a class="aitest-ais-link aitest-ais-back" href="ais"><span aria-hidden="true">‹</span> @Text["AisBack"]</a>
+        <a class="aitest-ais-link aitest-ais-back" href="@AisBoard.BoardLink(ReturnVersion)"><span aria-hidden="true">‹</span> @Text["AisBack"]</a>
         @if (_deck != null)
         {
+            @if (_deck.PoolVersion != Roster.CurrentVersion)
+            {
+                <p class="aitest-ais-notice aitest-ais-version-notice">@Text.Format("AisArchiveNotice", Roster.CurrentVersion)</p>
+            }
             <section class="aitest-panel aitest-ais-overview aitest-ais-detail-overview">
                 <div class="aitest-ais-metric">
                     <span>@Text["AisStatus"]</span>
@@ -134,8 +138,9 @@
     private const int PageSize = 25;
     [Parameter] public string PoolVersion { get; set; }
     [Parameter] public string AiId { get; set; }
+    private string ReturnVersion => Roster.TryGetEntries(PoolVersion, out _) ? PoolVersion : Roster.CurrentVersion;
 
-    private AisDeck _deck;
+    private AisRosterEntry _deck;
     private AisBoardRow _row;
     private IReadOnlyList<AisMatchSummary> _matches = Array.Empty<AisMatchSummary>();
     private int _page;
@@ -148,12 +153,14 @@
     protected override async Task OnParametersSetAsync()
     {
         var request = ++_request;
-        _deck = Pool.Decks.FirstOrDefault(deck => deck.PoolVersion == PoolVersion && deck.AiId == AiId && PoolVersion == Pool.PoolVersion);
+        _deck = Roster.Find(PoolVersion, AiId);
+        _row = null;
         _matches = Array.Empty<AisMatchSummary>();
         _page = 0;
         _hasNextPage = false;
         _statsError = false;
         _historyError = false;
+        _historyLoading = false;
         if (_deck == null)
         {
             return;
@@ -163,7 +170,7 @@
         await Task.WhenAll(LoadStatsAsync(_deck, request), LoadHistoryAsync(0, request));
     }
 
-    private async Task LoadStatsAsync(AisDeck deck, int request)
+    private async Task LoadStatsAsync(AisRosterEntry deck, int request)
     {
         try
         {
@@ -185,6 +192,7 @@
 
     private async Task LoadHistoryAsync(int page, int request)
     {
+        if (request != _request || _deck == null || _historyLoading) return;
         var deck = _deck;
         _historyLoading = true;
         _historyError = false;

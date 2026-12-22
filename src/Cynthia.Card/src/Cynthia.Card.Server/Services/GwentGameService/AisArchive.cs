@@ -21,6 +21,8 @@ namespace Cynthia.Card.Server
         private const int MaxPendingMatches = 16;
         private readonly GwentDatabaseService _database;
         private readonly AisPool _pool;
+        private readonly AisRosterCatalog _roster;
+        private readonly AisOpponentSampler _opponents;
         private readonly ILogger<AisArchive> _logger;
         private readonly Channel<ArchiveWork> _pending = Channel.CreateBounded<ArchiveWork>(
             new BoundedChannelOptions(MaxPendingMatches)
@@ -33,11 +35,14 @@ namespace Cynthia.Card.Server
         private int _reservedCount;
         private bool _admissionClosed;
 
-        public AisArchive(GwentDatabaseService database, AisPool pool, ILogger<AisArchive> logger)
+        public AisArchive(GwentDatabaseService database, AisPool pool, ILogger<AisArchive> logger,
+            AisRosterCatalog roster)
         {
             _database = database;
             _pool = pool;
+            _roster = roster;
             _logger = logger;
+            if (pool != null) _opponents = new AisOpponentSampler(pool.PoolVersion, pool.Decks);
         }
 
         internal bool IsCurrentPool(string poolVersion) =>
@@ -45,6 +50,8 @@ namespace Cynthia.Card.Server
 
         internal bool IsCurrentAi(string poolVersion, string aiId) =>
             IsCurrentPool(poolVersion) && _pool.Decks.Any(deck => deck.AiId == aiId);
+
+        internal AisDeck DrawOpponent() => _opponents.Draw(Random.Shared);
 
         internal MatchReservation TryReserveMatch()
         {
@@ -194,6 +201,7 @@ namespace Cynthia.Card.Server
                 // A single failing settlement must not strand later healthy rooms.
                 using var recovery = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                 var recover = RecoverLegacyResultsAsync(recovery.Token);
+                var refresh = RefreshOpponentsAsync(recovery.Token);
                 var writes = new List<Task>(MaxPendingMatches);
                 try
                 {
@@ -208,11 +216,50 @@ namespace Cynthia.Card.Server
                 {
                     recovery.Cancel();
                     writes.Add(recover);
+                    writes.Add(refresh);
                     try { await Task.WhenAll(writes); }
                     catch (OperationCanceledException) when (recovery.IsCancellationRequested) { }
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+        }
+
+        private async Task RefreshOpponentsAsync(CancellationToken cancellationToken)
+        {
+            // Hydrate the current pool once and after any outage. While healthy, a
+            // cheap heartbeat checks availability without rescanning match history.
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                var plan = _opponents.GetRefreshPlan();
+                try
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                    var collection = _database.AisMatches.WithReadPreference(ReadPreference.Primary);
+                    if (plan.Hydrate)
+                    {
+                        using var cursor = await collection.DistinctAsync<string>("aiId", _opponents.DefeatedFilter(),
+                            cancellationToken: timeout.Token);
+                        var defeated = await cursor.ToListAsync(timeout.Token);
+                        _opponents.ApplyHydration(plan.Generation, defeated);
+                    }
+                    else
+                    {
+                        await collection.Database.RunCommandAsync<BsonDocument>(new BsonDocument("ping", 1),
+                            ReadPreference.Primary, timeout.Token);
+                        _opponents.ConfirmHeartbeat(plan.Generation);
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+                catch (Exception error)
+                {
+                    _opponents.MarkUnavailable();
+                    _logger.LogWarning("AIS opponent selection unavailable ({ErrorType}); using uniform draws until recovery.",
+                        error.GetType().Name);
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+            }
         }
 
         private async Task PersistReservedAsync(ArchiveWork work, CancellationToken stoppingToken)
@@ -263,13 +310,19 @@ namespace Cynthia.Card.Server
             {
                 try
                 {
-                    persisted ??= await _database.AisMatches.FindOneAndUpdateAsync(new BsonDocument("_id", key), update,
-                        new FindOneAndUpdateOptions<BsonDocument>
-                        {
-                            IsUpsert = true,
-                            ReturnDocument = ReturnDocument.After,
-                            Projection = LegacyPendingProjection()
-                        }, stoppingToken);
+                    if (persisted == null)
+                    {
+                        persisted = await _database.AisMatches.FindOneAndUpdateAsync(new BsonDocument("_id", key), update,
+                            new FindOneAndUpdateOptions<BsonDocument>
+                            {
+                                IsUpsert = true,
+                                ReturnDocument = ReturnDocument.After,
+                                Projection = LegacyPendingProjection()
+                            }, stoppingToken);
+                        // The authoritative insert is acknowledged. Use the actual stored
+                        // outcome before the second write, even if legacy recovery is pending.
+                        _opponents.RecordPersisted(persisted);
+                    }
                     // Read the persisted snapshot so a duplicate submission cannot replace
                     // the original legacy settlement with a different payload.
                     if (persisted.GetValue("legacyPending", false).AsBoolean)
@@ -279,6 +332,8 @@ namespace Cynthia.Card.Server
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
                 catch (Exception error)
                 {
+                    if (persisted == null && (error is MongoConnectionException or TimeoutException))
+                        _opponents.MarkUnavailable();
                     // Driver write errors may include rejected values from the private document.
                     _logger.LogError("AIS match {MatchId} write failed ({ErrorType}); retrying in 5 seconds.",
                         document["matchId"].AsString, error.GetType().Name);
@@ -289,6 +344,7 @@ namespace Cynthia.Card.Server
 
         private static ProjectionDefinition<BsonDocument> LegacyPendingProjection() =>
             Builders<BsonDocument>.Projection.Include("_id").Include("poolVersion").Include("matchId")
+                .Include("aiId").Include("counted").Include("outcome")
                 .Include("legacyPending").Include("legacyResult");
 
         private async Task RecoverLegacyResultsAsync(CancellationToken cancellationToken)

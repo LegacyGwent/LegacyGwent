@@ -202,17 +202,29 @@ def service(args, pipe, buf, model, monitor, learner, rival, *, evaluator=None):
                       seconds=data["seconds"], dps=round(sum(batches) / data["seconds"], 1),
                       forced=sum(m["forced"] for m in matches), **monitor.stats(start))
         if learner is not None:
-            if any(m["mode"] != ("train2" if learner.joint else "train15" if learner.generalize else "train") or m["seed"] != args.seed + wave*n + i
+            if any(m["mode"] != ("overnight" if learner.block else "train2" if learner.joint else "train15" if learner.generalize else "train") or m["seed"] != args.seed + wave*n + i
                    or m["id"] != wave*n + i or m["fallbacks"] is not None for i, m in enumerate(matches)):
                 raise ValueError("Unexpected training fixture")
             if learner.generalize:
                 exposure = data["exposure"]
                 fresh, learn, pressure = (400, 330, 100) if learner.joint else (n, n*3//4, n//4)
+                historical = n//4
+                if learner.block:
+                    refined = args.refine_after is not None
+                    fresh, learn, historical = (400, 320, 300) if refined else (300, 240, 300)
+                    old, old_learn = (500, 400) if refined else (300, 240)
+                    levels = [sum(m["strength"] == i for m in matches) for i in range(1, 4)]
+                    if (exposure["historySeats"] != old or exposure["historyLearners"] != old_learn or
+                            levels != [32, 34, 34] or any(bool(m["strength"]) != m["pressure"] for m in matches)):
+                        raise ValueError("Incorrect overnight curriculum")
+                    from overnight_metrics import policies
+                    record.update(history_seats=old, history_learners=old_learn, pressure_levels=levels,
+                                  tactics=policies(matches, training=True))
                 if (exposure["randomSeats"] != fresh or exposure["randomLearners"] != learn or
                         sum(m["pressure"] for m in matches) != pressure or
-                        sum(m["frozen"] != -1 for m in matches) != pressure+n//4 or
+                        sum(m["frozen"] != -1 for m in matches) != pressure+historical or
                         any(sum(m["frozen"] == seat and m["pressure"] == restricted for m in matches)
-                            != (pressure//2 if restricted else n//8)
+                            != (pressure//2 if restricted else historical//2)
                             for restricted in (True, False) for seat in (0, 1)) or
                         any((m["blockedR1"] or m["blockedR2"]) and not m["pressure"] for m in matches)):
                     raise ValueError("Invalid mixed wave")
@@ -231,7 +243,7 @@ def service(args, pipe, buf, model, monitor, learner, rival, *, evaluator=None):
                 for card, stats in counts.items():
                     stats.append(gradients[learner.card_index[card]])
                 with (args.out / "coverage.jsonl").open("a", encoding="utf-8") as f:
-                    print(json.dumps(dict(step=record["step"], cards=counts, appearances=exposure["appearances"]), separators=(",", ":")), file=f)
+                    print(json.dumps(dict(step=record["step"], cards=counts, appearances=exposure["appearances"], receipt=record.get("receipt")), separators=(",", ":")), file=f)
             record.update(collect_gpu=record["gpu_avg"], **monitor.stats(start))
             record["wall_s"] = time.perf_counter() - start
             record["wall_dps"] = round(sum(batches)/record["wall_s"], 1)
@@ -253,6 +265,12 @@ def main():
     parser.add_argument("--reference240", action="store_true", help="Require the pinned Stage 1-v2 rival")
     parser.add_argument("--checkpoint-dir", type=Path)
     parser.add_argument("--joint-pool", type=Path, help="Stage 2 internal elite archive")
+    parser.add_argument("--block", type=int, help="Waves per overnight coevolution block")
+    parser.add_argument("--anneal-waves", type=int, help="Keep final coefficients during an authorized extension")
+    parser.add_argument("--refine-after", type=int, help="Switch overnight recipe at this completed wave")
+    parser.add_argument("--refined-dll", type=Path, help="Pinned collector implementing the new seat mix")
+    parser.add_argument("--history", type=Path, help="Previously certified overnight elites")
+    parser.add_argument("--anchor250", type=Path, help="Stage 1.5 PFSP reference for overnight runs")
     parser.add_argument("--anchor", type=Path, help="Pinned Stage 1-v2 PFSP anchor")
     parser.add_argument("--generalize", action="store_true", help="Stage 1.5 mixed standard self-play")
     parser.add_argument("--host-rollout", action="store_true", help="Keep rollout buffers in system RAM")
@@ -282,8 +300,13 @@ def main():
     fair = json.loads(Path(__file__).with_name("fair.json").read_text("utf-8"))
     holdout = [(s, blind["games"]//2) for s in (blind["seed"], fair["boss_seed"])]
     holdout.extend((s, fair["games"]//2) for s in fair["seed"].values())
+    if args.block is not None or args.history or args.anchor250:
+        if (not args.joint_pool or not args.history or not args.block or args.block <= 0 or
+                args.block % 10 or args.waves % args.block or args.waves // args.block > 9 or
+                bool(args.anchor250) != bool(args.checkpoint)):
+            parser.error("Supply the complete overnight schedule, history and initial anchors")
     if args.joint_pool:
-        if args.mode != "train" or args.generalize or args.games != 1000 or args.waves != 360:
+        if args.mode != "train" or args.generalize or args.games != 1000 or (not args.block and args.waves != 360):
             parser.error("Stage 2 requires three 120-wave standard blocks")
         if bool(args.checkpoint) != bool(args.anchor) or not (args.checkpoint or args.resume):
             parser.error("Initialize Stage 2 with both anchors, or resume an existing Stage 2 run")
@@ -326,12 +349,23 @@ def main():
     if not 0 < args.stop_at <= args.waves:
         parser.error("Invalid stop wave")
     if args.joint_pool:
-        stage = checkpoint["step"] // 120 + 1 if args.resume else 1
-        if args.stop_at > stage*120:
+        span = args.block or 120
+        stage = checkpoint["step"] // span + 1 if args.resume else 1
+        if args.stop_at > stage*span:
             parser.error("Evolve the next pool before crossing a joint-training boundary")
+    if (args.refine_after is None) != (args.refined_dll is None) or (args.refine_after is not None and
+            (not args.block or not args.resume or args.refine_after <= 0 or args.refine_after % args.block or
+             args.refine_after > checkpoint["step"])):
+        parser.error("Refinement requires a sealed overnight checkpoint and its collector")
+    if args.anneal_waves is not None and (args.refine_after is None or not args.resume or
+            not args.refine_after < args.anneal_waves <= checkpoint["step"] or args.anneal_waves % args.block or
+            args.anneal_waves != (checkpoint.get("anneal_waves") or checkpoint["waves"])):
+        parser.error("Continuation must preserve the original annealing horizon")
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=False)
-    dll = collector_dll()
+    dll = args.refined_dll or collector_dll()
+    if args.refined_dll:
+        args.refined_sha256 = hashlib.sha256(dll.read_bytes()).hexdigest()
     if args.mode == "eval":
         # Isolate both output and intermediate directories from all normal server builds.
         collector = DLL.parents[3]
@@ -354,6 +388,16 @@ def main():
                     not all("screenElo" in d for d in decks)):
                 raise ValueError("Expected 25 evolved elites per faction")
             args.elite_digest = hashlib.sha256(pool.read_bytes()).hexdigest()
+            if args.block:
+                history = args.out / "history.json"
+                shutil.copyfile(args.history, history)
+                subprocess.run(["dotnet", dll, "validate-pool", history], check=True)
+                args.history_digest = hashlib.sha256(history.read_bytes()).hexdigest()
+                cert = json.loads(args.joint_pool.with_name("certificate.json").read_text("utf-8"))
+                if args.refine_after is not None and cert.get("axisLimit") != 5:
+                    raise ValueError("Missing refinement axis cap")
+                if (cert["stage"], cert["pool"], cert["history"]) != (stage, args.elite_digest, args.history_digest):
+                    raise ValueError("Uncertified overnight source")
         # V1 was trained on a Windows checkout. Canonicalize line endings before
         # checking the exact deck file so a clean LF checkout has the same identity.
         payload = original.read_text("utf-8").replace("\n", "\r\n").encode("utf-8")
@@ -384,8 +428,18 @@ def main():
     pin, step = ("v240_sha256", 240) if args.reference240 else ("reference_sha256", 100)
     if args.rival and (weights["rival"] != fair[pin] or old["step"] != step):
         raise ValueError(f"Generation fixture requires the pinned Stage 1 v{step} rival")
-    anchor = None
-    if args.joint_pool and args.checkpoint:
+    anchor = second = None
+    if args.block and args.checkpoint:
+        from overnight_qd import V1
+        from league import sha, V240, V250
+        weights.update(anchor=sha(args.anchor), anchor250=sha(args.anchor250))
+        if (weights["checkpoint"], weights["anchor"], weights["anchor250"]) != (V1, V240, V250):
+            raise ValueError("Unrecognized overnight anchors")
+        anchor, second = (torch.load(p, map_location="cpu", weights_only=True)
+                          for p in (args.anchor, args.anchor250))
+        if any(a["signature"] != signature for a in (anchor, second)):
+            raise ValueError("Anchor signature mismatch")
+    elif args.joint_pool and args.checkpoint:
         with args.anchor.open("rb") as f:
             weights["anchor"] = hashlib.file_digest(f, "sha256").hexdigest()
         if (weights["checkpoint"] != "857f8bc9daccf96cf8b652a44186c5d1df76e47943456b5aa75d6b5ff0b4834b"
@@ -409,8 +463,9 @@ def main():
         args.checkpoint_dir = (args.checkpoint_dir or args.out / "checkpoints").resolve()
         args.checkpoint_dir.mkdir(parents=True, exist_ok=True)
         learner = Learner(model, args, signature, checkpoint if args.resume else None,
-                          anchor=anchor["state"] if anchor else None)
-        del anchor
+                          anchor=anchor["state"] if anchor else None,
+                          second=second["state"] if second else None)
+        del anchor, second
         if args.generalize:
             vocab = {card: i+1 for i, card in enumerate(catalog["ids"])}
             learner.card_index = {c["id"]: vocab[c["id"]] for c in catalog["cards"]}
@@ -424,8 +479,9 @@ def main():
     name = "gwent-" + uuid.uuid4().hex
     monitor = GpuMonitor()
     started = time.perf_counter()
-    child = subprocess.Popen(["dotnet", dll, "train2" if args.joint_pool else "train15" if args.generalize else args.mode, name, args.out, *map(str, (
-        args.stop_at, args.games, args.tables, args.batch, args.wait_ms, args.seed))])
+    child = subprocess.Popen(["dotnet", dll, "overnight" if args.block else "train2" if args.joint_pool else "train15" if args.generalize else args.mode, name, args.out, *map(str, (
+        args.stop_at, args.games, args.tables, args.batch, args.wait_ms, args.seed))],
+        env=dict(os.environ, GWENT_REFINE_MIX="1" if args.refine_after is not None else "0"))
     try:
         with connect(name, child) as pipe, mmap.mmap(-1, 2 * SLOT, tagname=name) as buf:
             service(args, pipe, buf, model, monitor, learner, rival)

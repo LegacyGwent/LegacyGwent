@@ -24,6 +24,7 @@ RUN dotnet publish \
     && test -x /build/Cynthia.Card.Server \
     && test -s /build/Neural/model.onnx \
     && test -s /build/Neural/ai-deck-pool.json \
+    && test -s /build/Neural/history/v1.json \
     && test -s /build/libonnxruntime.so
 
 # A self-contained publish only needs the native runtime dependencies.

@@ -13,10 +13,10 @@ namespace Cynthia.Card.Server
         public async Task<IReadOnlyList<AisAiStats>> GetStatsAsync(string poolVersion,
             CancellationToken cancellationToken = default)
         {
-            if (!IsCurrentPool(poolVersion)) return Array.Empty<AisAiStats>();
+            if (!_roster.TryGetEntries(poolVersion, out var entries)) return Array.Empty<AisAiStats>();
 
             var rows = await _database.AisMatches.Aggregate<BsonDocument>(
-                StatsPipeline(poolVersion, _pool.Decks.Select(deck => deck.AiId)),
+                StatsPipeline(poolVersion, entries.Select(entry => entry.AiId)),
                 new AggregateOptions { AllowDiskUse = true }).ToListAsync(cancellationToken);
             return SummarizeParticipants(rows);
         }
@@ -61,7 +61,7 @@ namespace Cynthia.Card.Server
             new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { IsOutcome(outcome), 1, 0 }));
 
         // Each MongoDB aggregate row represents an AI/account pair. Resolve the most
-        // recent nickname across the entire current pool, including unsuccessful matches.
+        // recent nickname across the requested pool, including unsuccessful matches.
         internal static IReadOnlyList<AisAiStats> SummarizeParticipants(IEnumerable<BsonDocument> rows)
         {
             var participants = rows.Select(row => new
@@ -102,7 +102,7 @@ namespace Cynthia.Card.Server
         public async Task<IReadOnlyList<AisMatchSummary>> GetMatchesAsync(string poolVersion, string aiId,
             int skip = 0, int limit = 25, CancellationToken cancellationToken = default)
         {
-            if (!IsCurrentAi(poolVersion, aiId)) return Array.Empty<AisMatchSummary>();
+            if (_roster.Find(poolVersion, aiId) == null) return Array.Empty<AisMatchSummary>();
             var filter = Builders<BsonDocument>.Filter.Eq("poolVersion", poolVersion) &
                          Builders<BsonDocument>.Filter.Eq("aiId", aiId);
             var sort = Builders<BsonDocument>.Sort.Descending("finishedUtc").Descending("matchId");

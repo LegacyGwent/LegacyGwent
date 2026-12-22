@@ -79,6 +79,5 @@ namespace Cynthia.Card.Server
             return rank % 10 == 0 ? prefix : prefix + digits[rank % 10];
         }
 
-        public AisDeck Draw() => Decks[Random.Shared.Next(Decks.Count)];
     }
 }

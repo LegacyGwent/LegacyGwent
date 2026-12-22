@@ -30,6 +30,46 @@ internal static class GeneralizationChecks
         Check(decks.GroupBy(d => GwentMap.CardMap[d.Leader].Faction).All(g => g.Count() == 200), "Faction skew");
         Check(decks.Zip(CoverageDecks.Generate(1000, 123)).All(p =>
             p.First.Leader == p.Second.Leader && p.First.Deck.SequenceEqual(p.Second.Deck)), "Unstable seed");
+        var history = pool.Decks.Select(p => p with { Name = $"Archive-{p.Name}" }).ToArray();
+        var overnight = new GeneralizationWave(pool.Decks, 1000, 9123, new Random(9123), true, history);
+        var tables = Enumerable.Range(0, 1000).ToArray();
+        foreach (int seat in new[] { 0, 1 })
+        {
+            Check(tables.Count(i => overnight.Policy(i, seat) == 1) == 150, "Overnight PFSP seat skew");
+            Check(tables.Count(i => overnight.Policy(i, seat) == 2) == 50, "Overnight pressure seat skew");
+        }
+        foreach (var group in Enumerable.Range(0, 2000).GroupBy(i => overnight.Policy(i/2, i%2)))
+        {
+            var names = group.Select(i => overnight.Deck(i/2, i%2).Name).ToArray();
+            Check(names.Count(n => n.StartsWith("Coverage", StringComparison.Ordinal))*100 == 15*names.Length &&
+                names.Count(n => n.StartsWith("Archive-", StringComparison.Ordinal))*100 == 15*names.Length,
+                "Overnight distribution changed");
+        }
+        var refined = new GeneralizationWave(pool.Decks, 1000, 9123, new Random(9123), true, history, true);
+        foreach (var group in Enumerable.Range(0, 2000).GroupBy(i => refined.Policy(i/2, i%2)))
+        {
+            var names = group.Select(i => refined.Deck(i/2, i%2).Name).ToArray();
+            Check(names.Count(n => n.StartsWith("Coverage", StringComparison.Ordinal))*5 == names.Length &&
+                names.Count(n => n.StartsWith("Archive-", StringComparison.Ordinal))*4 == names.Length,
+                "Refinement deck ratios must also hold per policy");
+        }
+        Check(tables.All(t => refined.Strength(t) == overnight.Strength(t) &&
+            refined.Excluded(t) == overnight.Excluded(t) && refined.Bid(t, refined.Excluded(t)) ==
+            overnight.Bid(t, overnight.Excluded(t))), "Refinement changed opponent treatment");
+        foreach (var (level, r1, r2, games) in new[] { (1, 0, 45, 32), (2, 22, 28, 34), (3, 35, 45, 34) })
+        {
+            bool Block(int round, int lead, bool passed = false, int hand = 0) =>
+                GeneralizationWave.BlockPass(round, round, 0, passed, lead, hand, level);
+            Check(tables.Count(i => overnight.Strength(i) == level) == games, "Pressure tier count");
+            Check(Block(0, r1-1) == (level != 1) && !Block(0, r1) && !Block(0, r1-1, true), "R1 pressure tier");
+            Check(Block(1, r2-1) && !Block(1, r2) && !Block(1, 0, true), "R2 pressure tier");
+            Check(Block(1, r2, hand: 1) == (level != 2) && !Block(2, 0), "Overnight pressure leak");
+        }
+        var bids = tables.SelectMany(t => new[] { overnight.Bid(t, 0), overnight.Bid(t, 1) }).ToArray();
+        Check(bids.Count(b => b == 0) == 1650 && Enumerable.Range(3, 7).All(b => bids.Count(v => v == b) == 50),
+            "Unbalanced opponent valuations");
+        Check(tables.All(t => overnight.Bid(t, 0) == 0 || overnight.Excluded(t) == 0) &&
+              tables.All(t => overnight.Bid(t, 1) == 0 || overnight.Excluded(t) == 1), "Forced learner bid");
         var service = new GwentCardDataService();
         for (int wave = 0; wave < waves; ++wave)
         {

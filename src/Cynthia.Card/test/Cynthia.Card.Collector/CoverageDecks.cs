@@ -63,6 +63,42 @@ internal static class CoverageDecks
         return decks;
     }
 
+    internal static void Interactions(DeckModel[] seats, int[] slots, Random rng)
+    {
+        // Stratify 60% of random decks, including all excluded seats.
+        // Preserve the last copy of every identity.
+        var counts = slots.SelectMany(i => seats[i].Deck).CountBy(id => id).ToDictionary();
+        var spies = new[] { "23001", "33004", "43001", "53001", "63002" };
+        var tech = new[] { "12002", "13034", "12036", "14007", "13029", "12025", "14013", "13040" };
+        var rules = DeckRuleset.Standard;
+        for (int j = 0; j < slots.Length*3/5; ++j)
+        {
+            var d = seats[slots[j]];
+            var faction = GwentMap.CardMap[d.Leader].Faction;
+            var keep = new HashSet<string>();
+            void Include(string id)
+            {
+                keep.Add(id);
+                if (d.Deck.Contains(id)) return;
+                var choices = Enumerable.Range(0, d.Deck.Count).Where(k =>
+                    !keep.Contains(d.Deck[k]) && counts[d.Deck[k]] > 1 &&
+                    GwentMap.CardMap[d.Deck[k]].Group == GwentMap.CardMap[id].Group).ToArray();
+                if (choices.Length == 0) return;
+                int pos = choices[rng.Next(choices.Length)];
+                --counts[d.Deck[pos]];
+                d.Deck[pos] = id;
+                counts[id] = counts.GetValueOrDefault(id)+1;
+            }
+            Include(tech[j%8]);
+            if (j%3 == 0) Include(spies.Single(id => GwentMap.CardMap[id].Faction == faction));
+            if (!rules.Accepts(d) || !GwentDeck.IsBasicDeck(d) ||
+                !d.Deck.Append(d.Leader).All(DiyAiCardPool.IsUserDeckCard))
+                throw new InvalidDataException("Invalid interaction exploration deck");
+        }
+        if (counts.Count + slots.Select(i => seats[i].Leader).Distinct().Count() != EligibleIds.Length)
+            throw new InvalidDataException("Random coverage must retain every active identity.");
+    }
+
     private static string[] Pool(Faction faction, Group group) => EligibleIds.Where(id =>
     {
         var card = GwentMap.CardMap[id];
