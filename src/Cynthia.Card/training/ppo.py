@@ -1,6 +1,8 @@
 """Terminal-only, seat-relative PPO. Frozen opponents are never part of GAE."""
 from copy import deepcopy
-from inference import ActorGraphs
+import uuid
+from inference import ActorGraphs, bid_distribution
+import math
 import random
 import time
 
@@ -105,7 +107,34 @@ def minibatches(lengths, rng):
         yield idx, (e + 7) // 8 * 8, a
 
 
-def update(model, optimizer, batch, step, waves, rng, *, microbatch=1024, amp=False, audit=False, joint=False):
+def overnight_schedule(step, waves):
+    progress = step / max(1, waves-1)
+    cosine = (1 + math.cos(math.pi*progress)) / 2
+    warmup = .5 + .5*min(1., step/10)
+    return (2.e-5 + 6.e-5*cosine)*warmup, .003 + .003*cosine
+
+
+def refinement_schedule(step, waves, start):
+    """Absolute clock, including resumes during the first 80 waves."""
+    age = step - start
+    if not start <= step < waves:
+        raise ValueError("Refinement outside its schedule")
+    def cosine(offset):
+        t = max(0, age-offset) / max(1, waves-start-1-offset)
+        return .5*(1 + math.cos(math.pi*t))
+    warm = .8 + .2*min(1., age/8)
+    return ((1.2e-5 + 2e-5*cosine(8))*warm, .003 + .002*cosine(0),
+            .025 + .125*cosine(79))
+
+
+def entropy_terms(lp, legal, bid, ordinary, auction):
+    # Only legal pointers contribute. Reuse the exact sampling distribution.
+    per_row = -(lp.exp()*lp.masked_fill(~legal, 0.)).sum(1)
+    return per_row, (torch.where(bid, auction, ordinary)*per_row).mean()
+
+
+def update(model, optimizer, batch, step, waves, rng, *, microbatch=1024, amp=False, audit=False,
+           joint=False, overnight=False, refine_after=None, anneal_waves=None):
     start = time.perf_counter()
     x, y, data, keep, lengths = batch
     n = len(data)
@@ -121,6 +150,12 @@ def update(model, optimizer, batch, step, waves, rng, *, microbatch=1024, amp=Fa
         # Continue a mature policy across all three blocks with a single annealing schedule.
         lr = (1.1e-4 - 6.e-5*progress)*min(1., (step+1)/4)
         ent_coef = .007 - .004*progress
+    if overnight:
+        lr, ent_coef = overnight_schedule(step, waves)
+    bid_coef = ent_coef
+    if refine_after is not None:
+        horizon = anneal_waves or waves
+        lr, ent_coef, bid_coef = refinement_schedule(min(step,horizon-1), horizon, refine_after)
     for group in optimizer.param_groups:
         group["lr"] = lr
     card_updates = torch.zeros(model.card.num_embeddings, dtype=torch.int32, device="cuda") if audit else None
@@ -148,15 +183,22 @@ def update(model, optimizer, batch, step, waves, rng, *, microbatch=1024, amp=Fa
                 else:
                     weights = {k: p.bfloat16() for k, p in model.named_parameters()}
                     lp, value = torch.func.functional_call(model, weights, (inputs, choices))
+                if overnight:
+                    lp = bid_distribution(lp, inputs)
                 log_ratio = lp.gather(1, action[idx, None].long()).squeeze(1) - old_lp[idx]
                 ratio = log_ratio.exp()
-                kl = (ratio - 1 - log_ratio).mean()
-                entropy = -(lp.exp() * lp.masked_fill(~choices[:, :, 1].bool(), 0.)).sum(1).mean()
+                row_kl = ratio - 1 - log_ratio
+                kl = row_kl.mean()
+                bid = inputs[:, 0, 39] > .5
+                row_h, bonus = entropy_terms(lp, choices[:, :, 1].bool(), bid, ent_coef, bid_coef)
+                entropy = row_h.mean()
                 value_mse = F.mse_loss(value, target[idx])
                 policy = -torch.minimum(ratio * adv[idx], ratio.clamp(.8, 1.2) * adv[idx]).mean()
-                loss = policy + .5 * value_mse - ent_coef * entropy
+                loss = policy + .5 * value_mse - bonus
                 (loss * (len(piece) / len(ids))).backward()
-                sums.append(torch.stack([kl.detach(), entropy.detach(), value_mse.detach(), loss.detach()]) * len(piece))
+                with torch.no_grad():
+                    sums.append(torch.stack([kl*len(piece), entropy*len(piece), value_mse*len(piece),
+                                             loss*len(piece), bid.sum(), (row_kl*bid).sum(), (row_h*bid).sum()]))
             totals = torch.stack(sums).sum(0)
             if not torch.isfinite(totals).all().item():
                 raise FloatingPointError("Non-finite loss or KL, aborting update")
@@ -166,7 +208,7 @@ def update(model, optimizer, batch, step, waves, rng, *, microbatch=1024, amp=Fa
             if card_updates is not None:
                 card_updates.add_(model.card.weight.grad.detach().abs().amax(dim=1) > 0)
             optimizer.step()
-            stats.append(torch.cat([totals[:3], (norm.detach() * len(ids)).view(1)]))
+            stats.append(torch.cat([totals[:3], (norm.detach() * len(ids)).view(1), totals[4:]]))
             processed += len(ids)
         if processed != n:
             raise RuntimeError("Incomplete PPO epoch")
@@ -174,11 +216,20 @@ def update(model, optimizer, batch, step, waves, rng, *, microbatch=1024, amp=Fa
         metrics = (torch.stack(stats).sum(0) / processed).tolist()
         epochs.append(dict(zip(("kl", "entropy", "value_mse", "grad_norm"), metrics),
                            rows=processed, minibatches=len(stats)))
+        if refine_after is not None:
+            share, bid_kl, bid_h = metrics[4:]
+            if round(share*processed) != 1600:
+                raise ValueError("Wrong number of bid decisions in PPO")
+            epochs[-1].update(bid_rows=1600, bid_kl=bid_kl/share, bid_entropy=bid_h/share,
+                              play_kl=(metrics[0]-bid_kl)/(1-share), play_entropy=(metrics[1]-bid_h)/(1-share))
         # The next epoch alone can be skipped. Weight the final short minibatch by its size.
         if metrics[0] > TARGET_KL:
             break
     mean = {k: sum(v[k] for v in epochs) / len(epochs) for k in ("kl", "entropy", "value_mse", "grad_norm")}
     extra = {"card_updates": card_updates.tolist()} if audit else {}
+    if refine_after is not None:
+        extra.update(bid_ent_coef=bid_coef, **{k:sum(v[k] for v in epochs)/len(epochs)
+                     for k in ("bid_kl", "bid_entropy", "play_kl", "play_entropy")})
     return dict(**extra, step=step+1, avg_entities=np.mean(widths).item(), max_entities=max(widths), rows=n, available=n, optimized_rows=len(epochs)*n, lr=lr, ent_coef=ent_coef,
                 **mean, first_kl=first_kl, epochs=epochs, kl_stop=epochs[0]["kl"] if len(epochs) == 1 else None,
                 minibatches=sum(v["minibatches"] for v in epochs), update_s=time.perf_counter()-start)
@@ -186,10 +237,14 @@ def update(model, optimizer, batch, step, waves, rng, *, microbatch=1024, amp=Fa
 
 class Learner:
     """The pipe barrier holds every table until the new policy is fully published."""
-    def __init__(self, actor, args, signature, resume=None, *, anchor=None):
+    def __init__(self, actor, args, signature, resume=None, *, anchor=None, second=None):
         self.actor, self.args, self.signature = actor, args, signature
         self.generalize = getattr(args, "generalize", False)
         self.joint = bool(getattr(args, "joint_pool", None))
+        self.block = getattr(args, "block", None)
+        self.refine_after = getattr(args, "refine_after", None)
+        self.anneal_waves = getattr(args, "anneal_waves", None)
+        self.history = {}
         self.pools = {}
         self.host = getattr(args, "host_rollout", False)
         self.amp = getattr(args, "amp", False)
@@ -204,10 +259,21 @@ class Learner:
         if self.joint and resume is None:
             if anchor is None:
                 raise ValueError("Missing PFSP reference")
-            self.archive[-1] = deepcopy(actor).requires_grad_(False)
-            self.archive[-1].load_state_dict(anchor)
-            self.rates[-1] = .5
+            references = {-2: anchor, -1: second} if self.block else {-1: anchor}
+            for version, params in references.items():
+                snap = deepcopy(actor).requires_grad_(False)
+                snap.load_state_dict(params)
+                self.archive[version] = snap
+                self.rates[version] = .5
         if resume is not None:
+            if resume.get("anneal_waves") is not None and self.anneal_waves != resume["anneal_waves"]:
+                raise ValueError("Missing original annealing horizon")
+            if resume.get("block") != self.block:
+                raise ValueError("Changed coevolution schedule")
+            if resume.get("refine_after") != self.refine_after and not (
+                    resume.get("refine_after") is None and self.refine_after == resume["step"]):
+                raise ValueError("Refinement may start only from its designated checkpoint")
+            self.history = dict(resume.get("history", {}))
             self.pools = dict(resume.get("pools", {}))
             if self.joint != bool(self.pools):
                 raise ValueError("Wrong training stage")
@@ -233,14 +299,19 @@ class Learner:
             torch.set_rng_state(resume["cpu_rng"])
             torch.cuda.set_rng_state(resume["cuda_rng"])
         if self.joint:
-            stage = 1+self.step//120
+            stage = 1+self.step//(self.block or 120)
+            if self.block:
+                if (self.history.setdefault(stage, args.history_digest) != args.history_digest or
+                        set(self.history) != set(range(1, stage+1)) or -2 not in self.archive or
+                        not set(range(self.block, self.step+1, self.block)) <= self.archive.keys()):
+                    raise ValueError("Missing overnight anchors or changed training archive")
             if self.pools.setdefault(stage, args.elite_digest) != args.elite_digest:
                 raise ValueError("A training block must use the same elite pool on resume")
             if set(self.pools) != set(range(1, stage+1)) or not {-1,0}.issubset(self.archive):
                 raise ValueError("Incomplete Stage 2 archive")
         check_finite(self.model, self.opt)
         self.frozen = deepcopy(actor).requires_grad_(False)
-        self.predict = ActorGraphs(self.actor, self.frozen)
+        self.predict = ActorGraphs(self.actor, self.frozen, bid_exploration=bool(self.block))
         self.prepare()
 
     def prepare(self):
@@ -252,11 +323,22 @@ class Learner:
         self.frozen.load_state_dict(self.archive[self.opponent].state_dict())
         (self.args.out / "version.txt").write_text(str(self.version), "ascii")
 
-    def save(self, milestone):
+    def publish_observer(self, root):
+        import traceback
+        temp = root / "observer.tmp"
+        try:
+            torch.save(dict(state=self.actor.state_dict(), step=self.step,
+                            signature=self.signature, pools=self.pools), temp)
+            temp.replace(root / "observer.pt")
+        except (RuntimeError, OSError):
+            traceback.print_exc()
+
+    def save(self, milestone, receipt=None):
         root = self.args.checkpoint_dir
         tmp = root / "checkpoint.tmp"
         torch.save(dict(state=self.actor.state_dict(), master=self.model.state_dict(),
                         optimizer=self.opt.state_dict(), step=self.step, signature=self.signature,
+                        block=self.block, history=self.history, receipt=receipt, refine_after=self.refine_after, anneal_waves=self.anneal_waves,
                         generalize=self.generalize, pools=self.pools, amp=self.amp, games=self.args.games, seed=self.args.seed, waves=self.args.waves,
                         archive={k: net.state_dict() for k, net in self.archive.items()}, rates=self.rates,
                         pfsp_rng=self.rng.getstate(), permutation_rng=self.permutation.bit_generator.state,
@@ -266,6 +348,10 @@ class Learner:
         else:
             path = root / "rolling.pt"
         tmp.replace(path)
+        if self.block and self.step % self.block == self.block//2:
+            # The watcher is an optional reader. No ACK, GPU synchronization
+            # with its process, or dependency on any evaluation result.
+            self.publish_observer(root)
         latest = root / "latest.tmp"
         latest.write_text(path.name, "ascii")
         latest.replace(root / "latest.txt")
@@ -284,7 +370,7 @@ class Learner:
         # Windows charges CUDA allocations against system commit. Release slot and
         # packing temporaries before allocating the learner's first activation slab.
         torch.cuda.empty_cache()
-        options = dict(microbatch=self.args.microbatch, audit=self.generalize, joint=self.joint)
+        options = dict(microbatch=self.args.microbatch, audit=self.generalize, joint=self.joint, overnight=bool(self.block), refine_after=self.refine_after, anneal_waves=self.anneal_waves)
         if self.args.compare_amp:
             # Paired updates start from identical masters, Adam moments, rows and permutations.
             other, opt = deepcopy((self.model, self.opt))
@@ -305,11 +391,18 @@ class Learner:
             self.archive[self.step] = deepcopy(self.actor).requires_grad_(False)
             self.rates[self.step] = .5
             if len(self.archive) > 12:
-                old = min(v for v in self.archive if v > 0)
+                old = min(v for v in self.archive if v > 0 and (not self.block or v % self.block))
                 del self.archive[old], self.rates[old]
         end = self.step * self.args.games
         targets = (120000,240000) if self.joint else (120000,) if self.generalize else (50000, 100000, 200000)
         milestone = self.step == self.args.waves or any(end-self.args.games < t <= end for t in targets)
+        if self.block:
+            milestone = self.step % self.block == 0
         if milestone or self.step % 10 == 0 or self.step == self.args.stop_at:
-            record["checkpoint"] = self.save(milestone)
+            if self.block:
+                # Both logs must publish this exact checkpoint before it is resumable.
+                record["receipt"] = uuid.uuid4().hex
+                record["checkpoint"] = self.save(milestone, record["receipt"])
+            else:
+                record["checkpoint"] = self.save(milestone)
         self.prepare()

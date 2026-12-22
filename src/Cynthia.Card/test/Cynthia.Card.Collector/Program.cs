@@ -30,6 +30,21 @@ if (args is ["validate" or "validate-pool", var file])
     return;
 }
 #if !ARENA_HOLDOUT
+if (args is ["openings", var openingPool, var destination, var seedText])
+{
+    await ChallengeDiagnostics.Openings(openingPool, destination, int.Parse(seedText));
+    return;
+}
+if (args is ["full-kit" or "full-kit-fixed", var kitDirectory, var resultFile, var pairsToTest, var kitConcurrency])
+{
+    await FullKit.Run(kitDirectory, resultFile, int.Parse(pairsToTest), int.Parse(kitConcurrency), args[0] == "full-kit-fixed");
+    return;
+}
+if (args is ["offline-stress", var package, var samplePath, var total, var parallel])
+{
+    await AisStress.Run(samplePath, int.Parse(total), int.Parse(parallel), package);
+    return;
+}
 if (args is ["ais-stress", var stressFolder, var matchesToPlay, var concurrency])
 {
     await AisStress.Run(stressFolder, int.Parse(matchesToPlay), int.Parse(concurrency));
@@ -55,10 +70,17 @@ int waves = int.Parse(args[3]), games = int.Parse(args[4]), tables = int.Parse(a
     batch = int.Parse(args[6]), wait = int.Parse(args[7]), seed = int.Parse(args[8]);
 if (batch is < 128 or > 256 || wait is < 1 or > 2 || waves < 1 || games < 1 || tables < 1)
     throw new ArgumentException("Invalid collection configuration.");
-bool scheduled = mode is "league" or "benchmark" or "heuristic";
-bool compact = scheduled || mode is "field" or "construction";
-bool joint = mode == "train2";
+bool scheduled = mode is "league" or "benchmark" or "heuristic" or "uniform";
+bool watch = mode == "watch-kit";
+bool live = watch || mode == "live-bids";
+bool adapter = live || Environment.GetEnvironmentVariable("GWENT_V2_ADAPTER") == "1";
+bool compact = scheduled || live || mode is "field" or "construction";
+bool joint = mode is "train2" or "overnight";
+var history = mode == "overnight" ? StandardPool.Read(Path.Combine(directory, "history.json"), false).Decks : null;
 bool dynamicPool = compact || joint;
+var watchRival = watch ? StandardPool.Read(Path.Combine(directory, "reference.json"), false).Decks : null;
+if (watch && (games != 420 || seed != 851000001 || waves != 1 || watchRival!.Length != 105))
+    throw new InvalidDataException("Bad watcher sample");
 var decks = mode == "probe" ? null : StandardPool.Read(Path.Combine(directory, "pool.json"), !dynamicPool).Decks;
 #if ARENA_HOLDOUT
 if (waves != 1 || !((mode, games, seed) is ("mirror", 300, 821000001) or ("cross", 3000, 822000001) ||
@@ -67,10 +89,10 @@ if (waves != 1 || !((mode, games, seed) is ("mirror", 300, 821000001) or ("cross
 var arena = ArenaFixture.Load(Environment.GetEnvironmentVariable("GWENT_ARENA_SNAPSHOT")!);
 bool eval = true;
 #else
-if (!scheduled && !joint && mode is not ("probe" or "train15" or "train" or "eval" or "random" or "greedy" or "versus")) throw new ArgumentException(mode);
+if (!live && !scheduled && !joint && mode is not ("probe" or "train15" or "train" or "eval" or "random" or "greedy" or "versus")) throw new ArgumentException(mode);
 bool boss = mode == "eval";
 bool fair = mode is "random" or "greedy" or "versus";
-bool eval = boss || fair || scheduled;
+bool eval = boss || fair || scheduled || live;
 if (fair && (waves != 1 || games != 2 * 30 * 30)) throw new ArgumentException("Incomplete standard fixture.");
 if (boss && (waves != 1 || games % 360 != 0)) throw new ArgumentException("Incomplete blind set.");
 #endif
@@ -94,7 +116,8 @@ for (int wave = startWave; wave < waves; ++wave)
     rng.Shuffle(opponents);
     int[] deckIds = Enumerable.Range(0, games * 2).Select(i => i % 30).ToArray();
     rng.Shuffle(deckIds);
-    var mix = generalize ? new GeneralizationWave(decks!, games, unchecked(seed * 31 + wave), rng, joint) : null;
+    var mix = generalize ? new GeneralizationWave(decks!, games, unchecked(seed * 31 + wave), rng, joint, history,
+        mode == "overnight" && Environment.GetEnvironmentVariable("GWENT_REFINE_MIX") == "1") : null;
     if (mix != null)
         for (int j = 0; j < games; ++j) opponents[j] = mix.Excluded(j);
     var matches = new object[games];
@@ -107,7 +130,8 @@ for (int wave = startWave; wave < waves; ++wave)
             int id = Interlocked.Increment(ref next);
             if (id >= games) return;
             int gameId = checked(wave * games + id);
-            int matchSeed = checked(seed + (eval ? id / 2 : gameId));
+            int matchSeed = checked(seed + (eval && (!live || watch) ? id / 2 : gameId));
+            int rivalSeat = watch ? 1-id%2 : 1;
             int step = 0, local = 0, blockedR1 = 0, blockedR2 = 0, maskedForced = 0;
 #if ARENA_HOLDOUT
             var entry = arena[mode == "mirror" ? id / 6 : id / 2 % arena.Length];
@@ -115,15 +139,22 @@ for (int wave = startWave; wave < waves; ++wave)
             var b = entry.Deck.Create();
             var rule = mode == "construction" ? null : entry.Create(matchSeed);
 #else
-            var a = scheduled ? decks![pairs![id/2][0]].Create() : mix != null ? mix.Deck(id, 0) : decks == null ? GwentDeck.CreateBasicDeck(0) : decks[fair ? id / 60 : boss ? id / 12 % 30 : deckIds[2 * id]].Create();
-            var b = scheduled ? decks![pairs![id/2][1]].Create() : mix != null ? mix.Deck(id, 1) : decks == null ? GwentDeck.CreateBasicDeck(0) : decks[fair ? id / 2 % 30 : deckIds[2 * id + 1]].Create();
+            var a = live ? decks![id % decks.Length].Create() : scheduled ? decks![pairs![id/2][0]].Create() : mix != null ? mix.Deck(id, 0) : decks == null ? GwentDeck.CreateBasicDeck(0) : decks[fair ? id / 60 : boss ? id / 12 % 30 : deckIds[2 * id]].Create();
+            var b = live ? decks![(id*37+1+id/decks.Length) % decks.Length].Create() : scheduled ? decks![pairs![id/2][1]].Create() : mix != null ? mix.Deck(id, 1) : decks == null ? GwentDeck.CreateBasicDeck(0) : decks[fair ? id / 2 % 30 : deckIds[2 * id + 1]].Create();
+            if (watch)
+            {
+                var primary = decks![(id/2 * 73) % decks.Length].Create();
+                var rival = watchRival![id/2 % watchRival.Length].Create();
+                (a,b) = rivalSeat == 1 ? (primary,rival) : (rival,primary);
+            }
             var rule = boss ? new RuleSeat(id / 2 % 6, matchSeed) : null;
 #endif
-            var baseline = mode is "random" or "greedy" or "heuristic" ? new StandardBaseline(mode == "heuristic" ? "greedy" : mode, unchecked(matchSeed ^ 0x31415926)) : null;
+            var baseline = mode is "random" or "greedy" or "heuristic" or "uniform" ? new StandardBaseline(mode switch { "heuristic" => "greedy", "uniform" => "random", _ => mode }, unchecked(matchSeed ^ 0x31415926)) : null;
             var trace = eval && !compact ? new List<object>() : null;
             bool risk = false, extra = false;
             int bids = 0;
-            var firstMover = eval ? (int?)(id % 2) : null;
+            var diagnostics = (mode == "overnight" || adapter) ? new ChallengeDiagnostics() : null;
+            var firstMover = eval && !live ? (int?)(id % 2) : null;
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
             GwentServerGame? game = null;
             async Task<int> Choose(Decision d)
@@ -136,7 +167,12 @@ for (int wave = startWave; wave < waves; ++wave)
                     ++local;
                     index = rule.Choose(view, d);
                 }
-                else if (eval && d.IsBid)
+                else if (d.IsBid && ((live && d.Seat == rivalSeat) || (mix?.Bid(id, d.Seat) ?? 0) > 0))
+                {
+                    ++local;
+                    index = NeuralActionPolicy.BidOption(d, watch ? 1 : live ? 3+(id/decks!.Length)%7 : mix!.Bid(id, d.Seat));
+                }
+                else if (eval && !live && d.IsBid)
                 {
                     ++local;
                     index = Array.FindIndex(d.Options, o => d.Menu.SelectList[o.Index].Name == "1");
@@ -150,10 +186,18 @@ for (int wave = startWave; wave < waves; ++wave)
                 {
                     var obs = PublicEncoder.Encode(view, game!.CurrentRoundCount, d);
                     int policy = mix?.Policy(id, d.Seat) ??
-                        (d.Seat == opponents[id] || (mode is "versus" or "benchmark" && d.Seat == 1) ? 1 : 0);
+                        (d.Seat == opponents[id] || (watch && d.Seat == rivalSeat) || (mode is "versus" or "benchmark" && d.Seat == 1) ? 1 : 0);
+                    if (mode == "overnight" || (adapter && eval))
+                    {
+                        // Training only constrains bids. No learner Pass restriction.
+                        bool guard = eval && !(watch && d.Seat == rivalSeat) && !(mode == "benchmark" && d.Seat == 1 &&
+                            Environment.GetEnvironmentVariable("GWENT_V1_RIVAL") == "1");
+                        if (NeuralActionPolicy.Apply(obs, d, guard))
+                            ++diagnostics!.Guarded[d.Seat];
+                    }
                     if (policy == 2)
                     {
-                        int pass = GeneralizationWave.Restrict(obs, d, view, game.CurrentRoundCount);
+                        int pass = GeneralizationWave.Restrict(obs, d, view, game.CurrentRoundCount, mix!.Strength(id));
                         if (pass >= 0)
                         {
                             if (game.CurrentRoundCount == 0) ++blockedR1;
@@ -162,16 +206,19 @@ for (int wave = startWave; wave < waves; ++wave)
                             {
                                 ++local;
                                 ++maskedForced;
-                                return obs.ToOption(1 - pass);
+                                int forced = obs.ToOption(1 - pass);
+                                diagnostics?.Record(d, view, game.CurrentRoundCount, forced);
+                                return forced;
                             }
                         }
                     }
                     var reply = await pipe.Infer(obs, table, gameId, ++step, d.Seat, policy, version);
                     index = obs.ToOption(reply.Action);
                 }
+                diagnostics?.Record(d, view, game!.CurrentRoundCount, index);
                 if (compact && d.IsBid)
                 {
-                    if (d.Menu.SelectList[d.Options[index].Index].Name != "1")
+                    if (!live && d.Menu.SelectList[d.Options[index].Index].Name != "1")
                         throw new InvalidDataException("Paired evaluation bid mismatch.");
                     ++bids;
                 }
@@ -199,9 +246,13 @@ for (int wave = startWave; wave < waves; ++wave)
                 }
                 return index;
             }
-            game = GwentServerGame.CreateCollector(a, b, service, matchSeed, Choose, firstMover, rule?.Player, cancellationToken: deadline.Token);
             GameResult result;
-            try { result = await game.Play().WaitAsync(deadline.Token); }
+            try
+            {
+                game = GwentServerGame.CreateCollector(a, b, service, matchSeed, Choose, firstMover, rule?.Player,
+                    cancellationToken: deadline.Token);
+                result = await game.Play().WaitAsync(deadline.Token);
+            }
             catch (Exception error)
             {
                 File.WriteAllText(Path.Combine(directory, $"failure-{gameId}.json"), JsonSerializer.Serialize(
@@ -226,7 +277,7 @@ for (int wave = startWave; wave < waves; ++wave)
                 score0 = game.RedCoin[0] == 0 ? result.RedScore : result.BlueScore,
                 score1 = game.RedCoin[0] == 1 ? result.RedScore : result.BlueScore,
                 starts = game.RedCoin, shortfalls = game.HeadlessShortfalls, trace, fallbacks = rule?.Fallbacks, reasons = rule?.FallbackReasons, local,
-                risk, extra, bids, pressure = mix?.Pressure(id) ?? false, blockedR1, blockedR2, maskedForced,
+                risk, extra, bids, diagnostics, fixedOpponentBid = mix?.Bid(id, opponents[id]) ?? 0, strength = mix?.Strength(id) ?? 0, pressure = mix?.Pressure(id) ?? false, blockedR1, blockedR2, maskedForced,
                 result0 = Math.Sign(game.PlayersWinCount[0] - game.PlayersWinCount[1]), step, forced = game.HeadlessForced };
         }
     }

@@ -121,7 +121,11 @@ def prepared(decks):
 
 
 def certify(season,panel,candidates,batch):
-    # Each deck plays all 10 benchmarks of each other faction, reversing the opening move.
+    # Each deck faces every benchmark of the four other factions on both coins.
+    sizes = Counter(d["faction"] for d in panel)
+    if set(sizes) != set(FACTIONS) or len(set(sizes.values())) != 1:
+        raise ValueError("Panel must be balanced by faction")
+    width = 4*len(panel)//5
     # A deck can itself be on the reference panel. Never duplicate its identity in the C# input.
     decks = list(panel)
     index = {identity(d):i for i,d in enumerate(decks)}
@@ -131,19 +135,19 @@ def certify(season,panel,candidates,batch):
             index[identity(d)]=len(decks)
             decks.append(d)
         pairs.extend((index[identity(d)],j) for j,op in enumerate(panel) if d["faction"]!=op["faction"])
-    if len(pairs)!=40*len(candidates):
+    if len(pairs)!=width*len(candidates):
         raise ValueError("Unbalanced reference panel")
     result = season.score(f"qualify-{batch}",prepared(decks),pairs)
     rows = []
     for pos,d in enumerate(candidates):
-        g = result[pos*40:(pos+1)*40]
-        if len({b for a,b,x,y in g})!=40 or any(a!=index[identity(d)] for a,b,x,y in g):
+        g = result[pos*width:(pos+1)*width]
+        if len({b for a,b,x,y in g})!=width or any(a!=index[identity(d)] for a,b,x,y in g):
             raise ValueError("Bad tournament order")
         rows.append((d,[(b,x,y) for a,b,x,y in g]))
     return rows
 
 
-def admitted(panel, rows, mapping):
+def admitted(panel, rows, mapping, limit=PER_FACTION, *, axis_limit=None):
     unique = {identity(d):d for d in panel}
     for d,_ in rows:
         unique[identity(d)] = d
@@ -162,11 +166,11 @@ def admitted(panel, rows, mapping):
     for f in FACTIONS:
         order = sorted((d for d in passing if d["faction"]==f),key=lambda d:(-d["elo"],-d["wins"],d["name"]))
         # Limit any leader to 30% even if only 20 lists qualify in that faction.
-        result[f] = diverse(order,PER_FACTION,MAX_SIM,6,mapping)
+        result[f] = diverse(order,limit,MAX_SIM,6,mapping,axis_limit=axis_limit)
     return result,len(passing)
 
 
-def export(season, winners, root, panel, rows, checkpoint):
+def export(season, winners, root, panel, rows, checkpoint, *, seed=344000001):
     mapping = season.mapping
     named = []
     audit = []
@@ -202,7 +206,7 @@ def export(season, winners, root, panel, rows, checkpoint):
         rec["index"] = index[identity(rec)]
     scores = [[index[identity(d)],g] for d,g in rows]
     write(root/"qualification.json",dict(panel=panel,records=audit,minimumWin=MIN_WIN,
-          maximumSimilarity=MAX_SIM,candidates=len(rows),seed=344000001,model=sha(checkpoint),pool=sha(output),
+          maximumSimilarity=MAX_SIM,candidates=len(rows),seed=seed,model=sha(checkpoint),pool=sha(output),
           scores=scores, winner=sha(season.root.parent/"selection/winner.json"),
           chain=sha(season.root.parent/"chain.json")))
 

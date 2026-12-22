@@ -21,6 +21,13 @@ Last verified: 2026-12-21
   Concurrent mulligans use the opponent's pre-exchange snapshot. Never
   expose transient deck counts, spectator IDs or hidden hand state.
 
+- Keep v1 at bid 1 without a match-point guard. The v2 adapter uses the
+  same public action policy as offline validation. It masks bid values
+  outside 0 through 12. If the opponent has one crown and the AI is tied
+  or behind, it masks Pass while a card or leader remains playable.
+  Fallback must respect that mask. Check both versions with the
+  [offline package comparison](overnight.md) before proposing release.
+
 ## Storage and access
 
 - Reserve an archive slot before admission. At most 16 live or unsettled

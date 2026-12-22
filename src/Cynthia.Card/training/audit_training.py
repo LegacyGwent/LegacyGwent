@@ -21,14 +21,21 @@ def verify_checkpoint(file, config, step, updates):
     state = torch.load(file, map_location="cpu", weights_only=True)
     require((state["seed"], state["games"], state["waves"], state["step"]) ==
             (config["seed"], config["games"], config["waves"], step), f"Schedule mismatch in {file.name}")
+    require(state.get("anneal_waves") == config.get("anneal_waves"), "Wrong extension schedule")
+    require(state.get("refine_after") == config.get("refine_after"), "Wrong refinement boundary")
     require(state.get("generalize", False) == config.get("generalize", False) and
             state.get("amp", False) == config.get("amp", False), "Training regime mismatch")
     require(set(state["archive"]) == set(state["rates"]) and 0 in state["archive"], "Missing PFSP state")
     joint = bool(config.get("joint_pool"))
-    require(all((-1 if joint else 0) <= v <= step for v in state["archive"]) and
+    block = config.get("block")
+    require(all((-2 if block else -1 if joint else 0) <= v <= step for v in state["archive"]) and
             len(state["archive"]) <= 12, "Archive mismatch")
     if joint:
-        stage = (step-1)//120+1
+        stage = (step-1)//(block or 120)+1
+        if block:
+            require(state["block"] == block and state["history"][stage] == config["history_digest"] and
+                    {-2, -1, 0, *range(block, step+1, block)} <= set(state["archive"]),
+                    "Incorrect overnight anchors or history")
         require(-1 in state["archive"] and set(state["pools"])==set(range(1,stage+1)) and
                 state["pools"][stage] == config["elite_digest"], "Missing PFSP anchors or stale elites")
     require(all(0 <= r <= 1 for r in state["rates"].values()), "Invalid PFSP rates")
@@ -45,7 +52,11 @@ def verify_checkpoint(file, config, step, updates):
             require(m[k].dtype == torch.float32 and torch.isfinite(m[k]).all(), f"Invalid Adam {k}")
     with file.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
-    return dict(step=step, updates=updates, versions=list(state["archive"]), sha256=digest)
+    if block:
+        require(all(torch.equal(state["state"][k], tensor) for k, tensor in state["archive"][step].items()),
+                "Current snapshot differs from published actor")
+    return dict(step=step, updates=updates, versions=list(state["archive"]), sha256=digest,
+                receipt=state.get("receipt"))
 
 
 def verify_waves(records, config):
@@ -58,12 +69,33 @@ def verify_waves(records, config):
                 (wave, wave, wave+1, 0, 0), f"Version error at {wave}")
         if config.get("generalize"):
             mix = (1000,250,100,400,330) if config.get("joint_pool") else (1000,250,250,1000,750)
+            if config.get("block"):
+                tactics = m["tactics"]
+                require(tactics["bid"]["n"] == 1600 and tactics["fixed"]["n"] == 350 and
+                        not tactics["guarded"] and all(0<=int(v)<=12 for v in tactics["bid"]["hist"]),
+                        "Out-of-range bid or intervention")
+                from ppo import overnight_schedule, refinement_schedule
+                start = config.get("refine_after")
+                mix = (1000,300,100,300,240) if start is None else (1000,300,100,400,320)
+                old = (300,240) if start is None else (500,400)
+                require((m["history_seats"], m["history_learners"]) == old and
+                        m["pressure_levels"] == [32,34,34], "Incorrect overnight cohort")
+                if start is None:
+                    require((m["lr"], m["ent_coef"]) == overnight_schedule(wave, config["waves"]), "Annealing drift")
+                else:
+                    horizon = config.get("anneal_waves") or config["waves"]
+                    require((m["lr"], m["ent_coef"], m["bid_ent_coef"]) ==
+                            refinement_schedule(min(wave,horizon-1), horizon, start), "Refinement schedule drift")
+                    require(all(e["bid_rows"] == 1600 and all(math.isfinite(e[k]) for k in
+                            ("bid_kl","play_kl","bid_entropy","play_entropy")) for e in m["epochs"]),
+                            "Invalid bid diagnostics")
             require((m["games"], m["historical_games"], m["pressure_games"], m["random_seats"],
                      m["random_learners"]) == mix, "Bad mixed wave")
             require(0 <= m["masked_forced"] <= m["blocked_r1"]+m["blocked_r2"], "Invalid mask accounting")
         else:
             require(m["historical_games"] == games*3//10 and m["games"] == games, "Bad opponent ratio")
-        require((config.get("joint_pool") and m["opponent"] == -1) or
+        require((config.get("block") and m["opponent"] == -2) or
+                (config.get("joint_pool") and m["opponent"] == -1) or
                 (0 <= m["opponent"] <= wave and m["opponent"] % 10 == 0), "Invalid historical version")
         n, epochs = m["rows"], m["epochs"]
         require(m["available"] == n < m["decisions"] and n >= 8192, "Lost rows")
@@ -86,6 +118,7 @@ def coverage(directory, records):
         for m, line in zip(records, stream, strict=True):
             item = json.loads(line)
             cards = item["cards"]
+            require(item.get("receipt") == m.get("receipt"), "Mixed checkpoint receipts")
             require(item["step"] == m["step"] and set(cards) == ids, "Wrong coverage wave or vocabulary")
             # Early logs counted inclusion and nonzero embedding gradients only.
             played = item.get("appearances")
@@ -130,6 +163,7 @@ def audit(directory, checkpoint_dir=None, prior_updates=0):
             name = row.get("checkpoint", "")
             if name.startswith("games-"):
                 milestones[name] = verify_checkpoint(checkpoint_dir/name, config, row["step"], prior_updates)
+                require(milestones[name]["receipt"] == row.get("receipt"), "Mixed checkpoint and metrics")
     summary = dict(counts=counts, totals=totals, milestones=milestones,
                    epochs=sum(len(m["epochs"]) for m in records),
                    stopped_after_one=sum(len(m["epochs"]) == 1 for m in records),
@@ -137,7 +171,7 @@ def audit(directory, checkpoint_dir=None, prior_updates=0):
                    max_lag=max(m["lag"] for m in records),
                    opponents=sorted(set(m["opponent"] for m in records)),
                    anchor_games={str(v):sum(m["historical_games"] for m in records if m["opponent"]==v)
-                                 for v in (-1,0)},
+                                 for v in ((-2,-1,0) if config.get("block") else (-1,0))},
                    all_selfplay=counts["games"]-counts["historical_games"]-counts.get("pressure_games", 0),
                    update_s=sum(m["update_s"] for m in records), collect_s=sum(m["seconds"] for m in records),
                    batch_mean=counts["decisions"]/counts["batches"],

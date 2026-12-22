@@ -4,12 +4,14 @@ from collections import Counter, defaultdict
 from itertools import combinations
 import random
 
+from interaction import InteractionCatalog, TECH
+
 
 GROUPS = ("Gold", "Silver", "Copper")
 LIMITS = {"Gold": 1, "Silver": 1, "Copper": 3}
 
 
-def variations(parents, cards, count, seed):
+def variations(parents, cards, count, seed, *, deep=False):
     """Generate candidates; archive admission and diversity gates belong to the caller."""
     if count < 0:
         raise ValueError("Negative candidate count")
@@ -33,6 +35,14 @@ def variations(parents, cards, count, seed):
     legal = {group: set(ids) for group, ids in pools.items()}
     if not pools["Leader"] or len(pools["Gold"]) < 4 or len(pools["Silver"]) < 6 or len(pools["Copper"]) < 5:
         raise ValueError(f"Insufficient standard card catalog for {faction}")
+
+    interactions = InteractionCatalog(cards)
+    playable = set().union(*(legal[g] for g in GROUPS))
+    tech_pools = {name: sorted(interactions.pools[name] & playable) for name in TECH}
+    tech_pools = {name: ids for name, ids in tech_pools.items() if ids}
+    lock_sources = sorted(interactions.pools["lock"] & playable)
+    lock_payoffs = sorted(interactions.pools["lock_payoff"] & playable)
+    nova_cards = sorted(interactions.pools["nova"] & legal["Gold"])
 
     def key(leader, deck):
         return leader, tuple(sorted(deck))
@@ -162,6 +172,18 @@ def variations(parents, cards, count, seed):
 
     operators = ("rarity_swap", "copper_axis", "elite_crossover", "leader_swap", "size_shift", "wide_recombine")
     weights = (32, 20, 18, 7, 8, 15)
+    if deep:
+        operators += ("single_tech", "core_transfer")
+        weights = (14, 14, 16, 6, 5, 10, 14, 21)
+        if tech_pools:
+            operators += ("interaction_tech",)
+            weights += (12,)
+        if any(a != b for a in lock_sources for b in lock_payoffs):
+            operators += ("lock_package",)
+            weights += (6,)
+        if nova_cards and len(pools["Copper"]) >= 8:
+            operators += ("nova_pairs",)
+            weights += (8,)
     candidates = []
     attempts = 0
     consecutive_duplicates = 0
@@ -177,7 +199,61 @@ def variations(parents, cards, count, seed):
                 donor = rng.choice(alternatives)
         leader, size = base["leader"], size_for(base)
         deck = repair(base["deck"], size)
-        if operator == "rarity_swap":
+        if operator == "single_tech":
+            # Exactly one substitution, keeping the deck size and leader.
+            deck = swap(base["deck"], 1)
+        elif operator == "interaction_tech":
+            # A functional tech test against the same parent, including cards
+            # for which current co-occurrence support is sparse.
+            options = [ids for ids in tech_pools.values() if any(c not in base["deck"] for c in ids)]
+            if not options:
+                continue
+            card_id = rng.choice([c for c in rng.choice(options) if c not in base["deck"]])
+            deck = list(base["deck"])
+            old = rng.choice(cards_of(deck, catalog[card_id]["group"]))
+            deck.remove(old)
+            deck.append(card_id)
+        elif operator == "lock_package":
+            source = rng.choice([c for c in lock_sources if any(p != c for p in lock_payoffs)])
+            payoff = rng.choice([p for p in lock_payoffs if p != source])
+            bundle = [source, payoff]
+            deck = repair([c for c in deck if c not in bundle] + bundle, size, bundle, set(bundle))
+        elif operator == "nova_pairs":
+            # The effect requires every bronze identity to occur exactly twice.
+            # Retain a variable core from the actual parents and explore the
+            # minimum legal even size as well as larger paired decks.
+            size = min(40, 10 + 2 * len(pools["Copper"]), size + size % 2)
+            nova = rng.choice(nova_cards)
+            bronze_count = (size - 10) // 2
+            available = pools["Copper"].copy()
+            parent_copper = Counter(cards_of(base["deck"], "Copper"))
+            core = []
+            while len(core) < bronze_count:
+                preferred = [c for c in available if c in parent_copper]
+                if preferred and rng.random() < .75:
+                    choice = rng.choices(preferred, weights=[parent_copper[c] for c in preferred], k=1)[0]
+                else:
+                    choice = choose_card(available, core, cards_of(donor["deck"], "Copper"))
+                available.remove(choice)
+                core.append(choice)
+            deck = repair([c for c in deck if c not in legal["Copper"] and c != nova] +
+                          [nova] + [c for c in core for _ in range(2)], size, protected={nova, *core})
+        elif operator == "core_transfer":
+            # Preserve a donor package across rarity boundaries. Estimate support
+            # from this population alone, no fixed card/leader recommendations.
+            axis = copper_axis(donor)
+            bundle = axis.copy()
+            for group in ("Gold", "Silver"):
+                options = sorted(set(cards_of(donor["deck"], group)))
+                for _ in range(rng.randint(1, 2)):
+                    item = choose_card(options, bundle)
+                    options.remove(item)
+                    bundle.append(item)
+            deck = repair([c for c in deck if c not in bundle] + bundle,
+                          size, donor["deck"], set(bundle))
+            if rng.random() < .5:
+                leader = donor["leader"]
+        elif operator == "rarity_swap":
             deck = swap(deck, rng.choice((1, 1, 2, 3, 5, 10)))
         elif operator == "copper_axis":
             axis = copper_axis(donor)

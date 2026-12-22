@@ -58,14 +58,14 @@ def elo(n, pairs):
 
 
 class Season:
-    def __init__(self, root, checkpoint, stage):
+    def __init__(self, root, checkpoint, stage, *, season_seed=None, fast=None):
         self.root = root
         root.mkdir(parents=True, exist_ok=True)
         self.stage = stage
         self.checkpoint = sha(checkpoint)
-        if stage == 1 and self.checkpoint != V250:
+        if season_seed is None and stage == 1 and self.checkpoint != V250:
             raise ValueError("First season must start from Stage 1.5")
-        self.seed = 340000001 + stage*1000000
+        self.seed = season_seed if season_seed is not None else 340000001 + stage*1000000
         self.rng = random.Random(self.seed)
         subprocess.run(["dotnet", COLLECTOR, "catalog", root/"catalog.json"], check=True)
         catalog = read(root/"catalog.json")
@@ -74,11 +74,16 @@ class Season:
         self.net = actor(checkpoint,catalog)
         # Only provisional screens use the high-throughput graph. The final
         # qualification and A/B/C use the identical deterministic greedy buckets.
-        self.fast = None if stage==4 else FastRank()
+        if fast is None:
+            fast = stage != 4
+        self.fast = FastRank() if fast else None
 
     def score(self, label, decks, schedule):
         cache = self.root/(label+".json")
+        import os
         plan = dict(sha256=self.checkpoint, seed=self.seed, decks=decks, schedule=schedule)
+        if os.environ.get("GWENT_V2_ADAPTER") == "1":
+            plan["policy"] = "v2-match-point"
         if not cache.exists():
             pairs, matches, elapsed = paired(self.root/"tables", decks, schedule, self.net, self.seed, fast=self.fast)
             plan.update(pairs=pairs, seconds=elapsed, decisions=sum(m["step"] for m in matches),
@@ -86,7 +91,8 @@ class Season:
             write(cache, plan)
         else:
             data = read(cache)
-            if any(data[k] != json.loads(json.dumps(v)) for k,v in plan.items()):
+            if data.get("policy") != plan.get("policy") or any(
+                    data.get(k) != json.loads(json.dumps(v)) for k,v in plan.items()):
                 raise ValueError(f"Stale season data {cache}")
             plan = data
         verify_pairs(schedule,plan["pairs"])
@@ -204,12 +210,22 @@ def core(d, mapping):
     return repeats or tuple(sorted(k for k in d["deck"] if mapping[k]["group"]=="Gold"))
 
 
-def diverse(order, count, threshold, cap, mapping):
+def diverse(order, count, threshold, cap, mapping, *, axis_limit=None):
+    # Apply caps to actual multi-card mechanisms, never to mutation labels
+    # or generic one-card interaction tags such as removal and reset.
+    if axis_limit is not None:
+        from interaction import InteractionCatalog
+        effects = InteractionCatalog(list(mapping.values()))
+        axes = Counter()
     chosen, bags, leaders, cells = [], [], Counter(), Counter()
     for d in order:
         leader = d["leader"]
         if leaders[leader] >= cap:
             continue
+        if axis_limit is not None:
+            packages = effects.axes(d)
+            if any(axes[k] >= axis_limit for k in packages):
+                continue
         axis = (leader,core(d,mapping))
         if cells[axis] >= 2:
             continue
@@ -224,6 +240,8 @@ def diverse(order, count, threshold, cap, mapping):
             bags.append(bag)
             leaders[leader] += 1
             cells[axis] += 1
+            if axis_limit is not None:
+                axes.update(packages)
             if len(chosen)==count:
                 break
     return chosen

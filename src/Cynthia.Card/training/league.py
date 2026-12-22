@@ -34,6 +34,19 @@ def sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def verify_freeze(work, save, pool, expected=None):
+    """Bind every result to the same locked chain, including direct evaluator entry points."""
+    lock = read(work/"frozen.json")
+    if (expected is not None and lock != expected) or Path(lock["file"]).name != lock["file"]:
+        raise ValueError("Changed freeze record or invalid checkpoint name")
+    for name, path in (("model", save/lock["file"]), ("pool", pool/"ai-deck-pool.json"),
+                       ("certificate", pool/"qualification.json"), ("chain", work/"chain.json"),
+                       ("selection", work/"selection/winner.json")):
+        if sha(path) != lock[name]:
+            raise ValueError(f"Changed locked {name}")
+    return lock
+
+
 def actor(path, catalog):
     ck = torch.load(path, map_location="cpu", weights_only=True)
     if any(ck["signature"][k] != catalog[k] for k in ("version", "ids", "schema")):
@@ -76,6 +89,20 @@ class FastRank:
         return self.output[:n]
 
 
+def nonterminating(folder, seed, count):
+    """Only evidenced recursive generation loops may void an internal panel."""
+    failed = []
+    for path in folder.glob("failure-*.json"):
+        item = read(path)
+        if not 0 <= item["gameId"] < 2*count or item["matchSeed"] != seed+item["gameId"]//2:
+            continue
+        if ("Headless step limit 300 exceeded" not in item["error"] or
+                item["error"].count("PlayNewStayCards") < 50):
+            return []
+        failed.append(item["matchSeed"])
+    return sorted(set(failed))
+
+
 def play(folder, net, mode, games, seed, *, rival=None, dll=COLLECTOR, env=None, fast=None):
     monitor = GpuMonitor()
     tag = "lg-qd-"+uuid.uuid4().hex
@@ -115,13 +142,13 @@ def verify_pairs(schedule, outcomes):
             raise ValueError("Corrupted pair or outcome")
 
 
-def paired(folder, decks, pairs, net, seed, *, mode="league", rival=None, fast=None):
-    if mode not in ("league", "benchmark", "heuristic") or (mode == "benchmark") != (rival is not None):
+def paired(folder, decks, pairs, net, seed, *, mode="league", rival=None, fast=None, env=None):
+    if mode not in ("league", "benchmark", "heuristic", "uniform") or (mode == "benchmark") != (rival is not None):
         raise ValueError("Invalid internal fixture")
     folder.mkdir(parents=True, exist_ok=True)
     write(folder/"pool.json", dict(ruleset="standard", decks=decks))
     write(folder/"pairs.json", pairs)
-    matches, elapsed = play(folder, net, mode, 2*len(pairs), seed, fast=fast, rival=rival)
+    matches, elapsed = play(folder, net, mode, 2*len(pairs), seed, fast=fast, rival=rival, env=env)
     outcomes = []
     for i, (a,b) in enumerate(pairs):
         group = matches[i*2:i*2+2]

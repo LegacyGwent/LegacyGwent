@@ -3,16 +3,28 @@ import torch
 
 
 @torch.inference_mode()
-def sample(net, x, y):
+def sample(net, x, y, bid_exploration=False):
     logp, value = net(x, y)
+    if bid_exploration:
+        logp = bid_distribution(logp, x)
     pick = (logp - torch.empty_like(logp).exponential_().log()).argmax(1)
     chosen = logp.gather(1, pick[:, None]).squeeze(1)
     return torch.stack([pick.float(), chosen, value], 1)
 
 
+def bid_distribution(logp, x):
+    # Bid menus have 35 pointers. Widen exploration for this decision only.
+    # Use the identical distribution in the behavior policy and PPO ratios.
+    # A positive temperature never changes the greedy production argmax.
+    if logp.shape[1] < 35:
+        return logp
+    return torch.where(x[:,0,39:40].bool(), torch.log_softmax(logp / 2.5, dim=-1), logp)
+
+
 class ActorGraphs:
     """All replays are serialized. Consume each output before reusing the shared pool."""
-    def __init__(self, actor, opponent):
+    def __init__(self, actor, opponent, bid_exploration=False):
+        self.bid_exploration = bid_exploration
         self.actor = actor
         self.opponent = opponent
         self.cache = {}
@@ -24,7 +36,7 @@ class ActorGraphs:
         n, e, _ = x.shape
         a = y.shape[1]
         if e > 96 or a > 32 or n > 256:
-            return sample(net, x, y)
+            return sample(net, x, y, self.bid_exploration)
         b = 16 if n <= 16 else 64 if n <= 64 else 128 if n <= 128 else 256
         w = 64 if e <= 64 else 96
         key = frozen, b, w
